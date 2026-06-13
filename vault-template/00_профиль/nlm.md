@@ -37,27 +37,55 @@ NLM не управляется движком. Ты сам:
 
 ## Глобальные настройки
 
+Все поля опциональны. Пустое значение = NLM подбирает дефолт сам. Skills читают этот блок и подставляют в стилевые prompt'ы; в коде ничего не захардкожено.
+
 ```yaml
-default_persona: ru-strict-mentor
-audio_format: deep-dive
-audio_length: short
-audio_language: ru
+# Общие
+language:                  # дефолтный язык артефактов (ru / en / ...). Пусто = NLM решает
+audience:                  # дефолтная аудитория ("senior backend engineer", "junior fullstack"...). Пусто = опускаем из prompt'а
+
+# Подкасты
+audio_format: deep-dive    # deep-dive | brief | critique | debate
+audio_length: short        # short | medium | long
+audio_language:            # пусто = берём language
+
+# Видео
+video_format: explainer    # explainer | brief | cinematic (cinematic тяжёлое, требует AI Ultra)
+video_style: auto          # auto | classic | whiteboard | kawaii | anime | watercolor | retro-print | heritage | paper-craft | custom
+video_language:            # пусто = берём language
+
+# Слайды
+slide_format: detailed     # detailed | presenter
+slide_length: short        # default | short
+slide_language:            # пусто = берём language
+
+# Инфографика
+infographic_orientation: landscape   # landscape | portrait | square
+infographic_detail: standard         # concise | standard | detailed
+infographic_style: auto              # auto | sketch-note | professional | bento-grid | editorial | instructional | bricks | clay | anime | kawaii | scientific
+infographic_language:                # пусто = берём language
+
+# Mock-interview
+interview_persona:         # пусто = "интервьюер по материалам источников"
+interview_language:        # пусто = берём language
 ```
 
-- `audio_format` для генерации подкастов: `deep-dive`, `brief`, `critique`, `debate`.
-- `audio_length`: `short`, `medium`, `long`.
-- `audio_language` для подкастов и видео.
+**Override per call**: можно при вызове skill передать `persona=X`, `audience=X`, `language=X` — перекроет дефолт для одного запуска.
 
 ## Куда падают артефакты
 
 | Артефакт | Путь |
 |---|---|
-| mp3 подкасты | `vault/.audio/<тема>.mp3` |
-| mp4 видео | `vault/.video/<тема>.mp4` |
+| mp3 подкасты | `vault/_медиа/аудио/<тема>.mp3` |
+| mp4 видео | `vault/_медиа/видео/<тема>.mp4` |
+| pdf слайды | `vault/_медиа/слайды/<тема>.pdf` |
+| png инфографика | `vault/_медиа/инфографика/<тема>.png` |
 | ответы `/find` | inline в чат |
 | чат `/mock-interview` | ссылка в `40_тесты/mock-<дата>.md` |
 
-Папки `.audio/`, `.video/` в gitignore vault'а.
+Папка `_медиа/` индексируется Obsidian — embed `![[_медиа/аудио/X.mp3]]` / `![[_медиа/слайды/X.pdf]]` / `![[_медиа/инфографика/X.png]]` рендерится прямо в заметке темы.
+
+После генерации в заметку темы автоматически добавляется секция `## Аудио (NLM)` / `## Видео (NLM)` / `## Слайды (NLM)` / `## Инфографика (NLM)` с embed.
 
 ## Заметки во фронтматтере темы
 
@@ -65,7 +93,7 @@ audio_language: ru
 
 ```yaml
 nlm_audio_status: pending | ready | failed
-nlm_audio_path: vault/.audio/<тема>.mp3
+nlm_audio_path: _медиа/аудио/<тема>.mp3
 nlm_audio_generated_at: 2026-06-13
 nlm_audio_listened: false
 ```

@@ -39,7 +39,15 @@
 - **project** в `.claude/skills/project/SKILL.md`. Мини-проект под темы с подтверждённым прогрессом.
 - **reset** в `.claude/skills/reset/SKILL.md`. Обнуление прогресса с бэкапом. Деструктивно. По команде `/reset` или `/reset [[area]]`.
 - **add-area** в `.claude/skills/add-area/SKILL.md`. Добавление новой области в `areas.md`. По команде `/add-area name=X color=Y language=Z target_level=N`.
+- **log** в `.claude/skills/log/SKILL.md`. Дописывает ручное событие в `vault/60_журнал/YYYY-MM-DD.md`. По команде `/log <текст>`.
+- **today** в `.claude/skills/today/SKILL.md`. Сводка дня: просрочка, темы в работе, готовые медиа, вчерашний журнал, рекомендация. По команде `/today`.
 - **podcast** в `.claude/skills/podcast/SKILL.md`. Audio overview по теме через NotebookLM (фоном, 10-30 мин). Требует `vault/00_профиль/nlm.md` с notebook_id для области темы. По команде `/podcast [[X]]`.
+- **video** в `.claude/skills/video/SKILL.md`. Video overview по теме через NotebookLM (фоном). Аналог podcast, только видео. По команде `/video [[X]]`.
+- **find** в `.claude/skills/find/SKILL.md`. Grounded chat по NLM-библиотеке области, ответ с цитатами. Синхронный. По команде `/find <запрос>` или `/find [[тема]] <уточнение>`.
+- **mock-interview** в `.claude/skills/mock-interview/SKILL.md`. Многоходовый mock-собес с настраиваемой persona (из `nlm.md`), заземлённый на корпус area-notebook'а. По команде `/mock-interview area=X`. Работает для любой области с заданным notebook_id.
+- **slide-deck** в `.claude/skills/slide-deck/SKILL.md`. Slide deck (PDF) по теме через NotebookLM. По команде `/slide-deck [[X]]`.
+- **infographic** в `.claude/skills/infographic/SKILL.md`. Инфографика (PNG) по теме через NotebookLM. По команде `/infographic [[X]]`.
+- **nlm-finalize** в `.claude/skills/nlm-finalize/SKILL.md`. Короткая агентная финализация готового NLM job: улучшает NLM-секцию темы и закрывает `vault/70_jobs/*.md`. По команде `/nlm-finalize [job]`.
 - **headless** в `.claude/skills/headless/SKILL.md`. Режим для `claude --print` через bin/-скрипты (Shell Commands fallback). Не зови напрямую — активируется bin/_common.sh.
 - **interactive** в `.claude/skills/interactive/SKILL.md`. Режим для Obsidian-плагина guide-commands. Stream-json + SendUserMessage. Активируется плагином автоматически.
 - **obsidian:*** в `.claude/skills/obsidian/`. Скопированы из marketplace (defuddle, json-canvas, obsidian-bases, obsidian-cli, obsidian-markdown). Используются при разработке плагина и операциях над vault через obsidian CLI.
@@ -83,7 +91,13 @@
 | `vault/30_проекты/<название>/README.md` | Мини-проекты |
 | `vault/40_тесты/YYYY-MM-DD-<slug>.md` | Тесты по темам |
 | `vault/40_тесты/решения/<slug>.<ext>` | Заготовки решений на языке из профиля |
+| `vault/60_журнал/YYYY-MM-DD.md` | Журнал событий: grade/review/NLM/log |
+| `vault/70_jobs/*.md` | Durable jobs для долгих NLM-артефактов и агентной финализации |
 | `vault/_дашборды/*.md` | Dataview-дашборды |
+| `vault/_медиа/{аудио,видео,слайды,инфографика}/<тема>.{mp3,mp4,pdf,png}` | NLM-артефакты (embed-плеер в заметке темы) |
+| `vault/.nlm-logs/*.log` | Dev-логи NLM-запросов и генерации (исключены git'ом) |
+
+NLM-артефакты идут через durable flow: локальный worker создаёт job в `vault/70_jobs`, пишет dev-лог в `.nlm-logs`, скачивает файл в `_медиа`, `bin/nlm-recover.sh` восстанавливает frontmatter/секции по факту файлов, затем `/nlm-finalize` агентно доводит секцию темы и помечает job `finalized: true`. Obsidian-плагин запускает recover при старте и раз в минуту; если найден готовый unfinalized job, он открывает Guide-панель и запускает финализатор. Если Obsidian был закрыт или ноут ушёл в сон, recover можно запускать повторно, он идемпотентен.
 
 ## Что НЕ делать
 

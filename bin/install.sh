@@ -73,12 +73,16 @@ echo "       Alias:    Guide: Quiz current note"
 echo "       Shell:    $REPO_ROOT/bin/quiz.sh \"{{file_basename}}\""
 echo "       Output:   Notification balloon"
 echo
-echo "  4. Аналогично для bin/grade.sh, bin/learn.sh, bin/review.sh,"
-echo "     bin/atomic.sh, bin/reset.sh, bin/project.sh, bin/add-area.sh"
+echo "  4. Аналогично для всех bin/*.sh:"
+echo "     ежедневное: today, log"
+echo "     учебный цикл: grade, learn, review, atomic, reset, project, add-area, decompose"
+echo "     NLM-артефакты: podcast, video, slide-deck, infographic, find, mock-interview"
 echo
 echo "  5. (Опционально) назначь hotkeys в Settings → Hotkeys → Shell Commands:"
 echo "       Cmd+Shift+Q → Guide: Quiz"
 echo "       Cmd+Shift+G → Guide: Grade"
 echo
-echo "Когда выйдет Phase B — свой плагин-обёртка над bin/ — этого шага не будет."
+echo "Альтернатива — Phase B уже реализована: свой плагин guide-commands в"
+echo "vault-template/.obsidian/plugins/guide-commands/. Sidebar Guide с кнопками,"
+echo "live-сессии Claude/Codex, интерактивные диалоги. См. README раздел 'Phase B'."
 echo

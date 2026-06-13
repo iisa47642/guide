@@ -52,6 +52,14 @@ export function locateCodex(envBin?: string): string | null {
   ]);
 }
 
+export function locateNotebooklm(envBin?: string): string | null {
+  return locateBinary("notebooklm", envBin, [
+    process.env.HOME ? path.join(process.env.HOME, ".local", "bin", "notebooklm") : "",
+    "/opt/homebrew/bin/notebooklm",
+    "/usr/local/bin/notebooklm",
+  ]);
+}
+
 function locateBinary(name: string, envBin: string | undefined, candidates: string[]): string | null {
   if (envBin && safeStat(envBin)) return envBin;
 

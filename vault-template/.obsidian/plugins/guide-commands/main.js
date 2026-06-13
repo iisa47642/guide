@@ -34,9 +34,15 @@ __export(main_exports, {
 });
 module.exports = __toCommonJS(main_exports);
 var import_obsidian3 = require("obsidian");
+var import_node_child_process5 = require("node:child_process");
+var fs6 = __toESM(require("node:fs"));
+var path6 = __toESM(require("node:path"));
 
 // src/view.ts
 var import_obsidian = require("obsidian");
+var import_node_child_process4 = require("node:child_process");
+var fs4 = __toESM(require("node:fs"));
+var path4 = __toESM(require("node:path"));
 
 // src/codex-runner.ts
 var import_node_child_process = require("node:child_process");
@@ -161,7 +167,7 @@ var CodexSession = class {
       const threadStart = {
         cwd: this.opts.repoRoot,
         approvalPolicy: "never",
-        sandbox: "workspace-write",
+        sandbox: this.opts.sandbox ?? "workspace-write",
         ephemeral: true,
         developerInstructions: buildCodexDeveloperInstructions(this.opts.repoRoot),
         experimentalRawEvents: false,
@@ -736,7 +742,8 @@ function createGuideSession(opts) {
       codexPath: opts.codexPath,
       repoRoot: opts.repoRoot,
       prompt: opts.prompt,
-      model: opts.codexModel
+      model: opts.codexModel,
+      sandbox: opts.codexSandbox
     });
   }
   if (!opts.claudePath) throw new Error("claude CLI \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
@@ -750,12 +757,22 @@ function createGuideSession(opts) {
 // src/commands.ts
 var GUIDE_COMMANDS = [
   {
+    id: "guide-today",
+    name: "Guide: Today (focus)",
+    slashCommand: "/today",
+    icon: "sunrise",
+    needsActiveFile: false,
+    description: "\u0423\u0442\u0440\u0435\u043D\u043D\u0438\u0439 focus: \u0447\u0442\u043E \u043F\u0440\u043E\u0441\u0440\u043E\u0447\u0435\u043D\u043E, \u0447\u0442\u043E \u0441\u043B\u0443\u0448\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043B\u0430\u0442\u044C",
+    buildPrompt: () => `/today`
+  },
+  {
     id: "guide-quiz",
     name: "Guide: Quiz current note",
     slashCommand: "/quiz",
     icon: "circle-help",
     needsActiveFile: false,
     description: "\u0421\u0433\u0435\u043D\u0435\u0440\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0442\u0435\u0441\u0442 \u043F\u043E \u0430\u043A\u0442\u0438\u0432\u043D\u043E\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u0442\u0435\u043C\u044B (\u0438\u043B\u0438 \u0441\u043F\u0440\u043E\u0441\u0438\u0442\u044C \u043A\u0430\u043A\u0443\u044E)",
+    group: "daily",
     buildPrompt: ({ activeFileBasename, activeFilePath }) => {
       if (isTopicFile(activeFilePath) && activeFileBasename) return `/quiz [[${activeFileBasename}]]`;
       return `/quiz`;
@@ -768,6 +785,7 @@ var GUIDE_COMMANDS = [
     icon: "check-circle",
     needsActiveFile: false,
     description: "\u041E\u0446\u0435\u043D\u0438\u0442\u044C \u0440\u0435\u0448\u0451\u043D\u043D\u044B\u0439 \u0442\u0435\u0441\u0442 (\u0430\u043A\u0442\u0438\u0432\u043D\u044B\u0439 \u0438\u043B\u0438 \u0441\u0430\u043C\u044B\u0439 \u0441\u0442\u0430\u0440\u044B\u0439 pending)",
+    group: "daily",
     buildPrompt: ({ activeFileBasename, activeFilePath }) => {
       const inTests = activeFilePath?.includes("40_\u0442\u0435\u0441\u0442\u044B") || activeFilePath?.includes("40_tests");
       if (inTests && activeFileBasename) return `/grade [[${activeFileBasename}]]`;
@@ -781,6 +799,7 @@ var GUIDE_COMMANDS = [
     icon: "book-open",
     needsActiveFile: false,
     description: "\u041F\u043E\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u043C\u0430\u0440\u0448\u0440\u0443\u0442 \u043F\u043E \u043E\u0431\u043B\u0430\u0441\u0442\u0438 (\u0441\u043F\u0440\u043E\u0441\u0438\u0442 \u043A\u0430\u043A\u0443\u044E \u0438 target_level)",
+    group: "knowledge",
     buildPrompt: ({ extraArgs }) => {
       const area = extraArgs?.area?.trim();
       const targetLevel = extraArgs?.target_level?.trim();
@@ -796,6 +815,7 @@ var GUIDE_COMMANDS = [
     icon: "repeat",
     needsActiveFile: true,
     description: "Self-check \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u0442\u0435\u043C\u044B (\u0434\u0438\u0430\u043B\u043E\u0433: \u0432\u043E\u043F\u0440\u043E\u0441 \u2192 \u043E\u0442\u0432\u0435\u0442 \u2192 confidence)",
+    group: "daily",
     buildPrompt: ({ activeFileBasename, activeFilePath }) => {
       if (!activeFileBasename) return null;
       if (!isTopicFile(activeFilePath)) return null;
@@ -809,6 +829,7 @@ var GUIDE_COMMANDS = [
     icon: "file-plus",
     needsActiveFile: false,
     description: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0430\u0442\u043E\u043C\u0430\u0440\u043D\u0443\u044E \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0442\u0435\u043C\u044B (\u0441\u043F\u0440\u043E\u0441\u0438\u0442 \u0438\u043C\u044F \u0435\u0441\u043B\u0438 \u043D\u0435 \u043F\u0435\u0440\u0435\u0434\u0430\u043D\u043E)",
+    group: "knowledge",
     buildPrompt: ({ activeFileBasename, activeFilePath, extraArgs }) => {
       const name = extraArgs?.name || (isTopicFile(activeFilePath) ? activeFileBasename : void 0);
       if (name) return `/atomic-note ${name}`;
@@ -822,6 +843,7 @@ var GUIDE_COMMANDS = [
     icon: "git-branch",
     needsActiveFile: false,
     description: "\u0420\u0430\u0437\u043B\u043E\u0436\u0438\u0442\u044C \u0437\u0430\u0434\u0430\u0447\u0443 \u043D\u0430 \u0433\u0440\u0430\u0444 \u0442\u0435\u043C (skill \u0441\u0430\u043C \u0441\u043F\u0440\u043E\u0441\u0438\u0442 \u043E\u043F\u0438\u0441\u0430\u043D\u0438\u0435 \u0437\u0430\u0434\u0430\u0447\u0438)",
+    group: "knowledge",
     buildPrompt: ({ extraArgs }) => {
       const task = extraArgs?.task?.trim();
       return task ? `/decompose ${argValue(task)}` : `/decompose`;
@@ -834,6 +856,7 @@ var GUIDE_COMMANDS = [
     icon: "rocket",
     needsActiveFile: false,
     description: "\u041C\u0438\u043D\u0438-\u043F\u0440\u043E\u0435\u043A\u0442 \u043F\u043E\u0434 \u0442\u0435\u043C\u044B \u0441 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D\u043D\u044B\u043C \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441\u043E\u043C",
+    group: "knowledge",
     buildPrompt: () => `/project`
   },
   {
@@ -843,9 +866,112 @@ var GUIDE_COMMANDS = [
     icon: "headphones",
     needsActiveFile: false,
     description: "Audio overview \u043F\u043E \u0442\u0435\u043C\u0435 \u0447\u0435\u0440\u0435\u0437 NotebookLM (\u0444\u043E\u043D\u043E\u043C, 10-30 \u043C\u0438\u043D)",
+    group: "media",
     buildPrompt: ({ activeFileBasename, activeFilePath }) => {
       if (isTopicFile(activeFilePath) && activeFileBasename) return `/podcast [[${activeFileBasename}]]`;
       return `/podcast`;
+    }
+  },
+  {
+    id: "guide-video",
+    name: "Guide: Video for topic",
+    slashCommand: "/video",
+    icon: "video",
+    needsActiveFile: false,
+    description: "Video overview \u043F\u043E \u0442\u0435\u043C\u0435 \u0447\u0435\u0440\u0435\u0437 NotebookLM (\u0444\u043E\u043D\u043E\u043C, 10-30 \u043C\u0438\u043D)",
+    group: "media",
+    buildPrompt: ({ activeFileBasename, activeFilePath }) => {
+      if (isTopicFile(activeFilePath) && activeFileBasename) return `/video [[${activeFileBasename}]]`;
+      return `/video`;
+    }
+  },
+  {
+    id: "guide-slide-deck",
+    name: "Guide: Slides for topic",
+    slashCommand: "/slide-deck",
+    icon: "presentation",
+    needsActiveFile: false,
+    description: "Slide deck (PDF) \u043F\u043E \u0442\u0435\u043C\u0435 \u0447\u0435\u0440\u0435\u0437 NotebookLM (\u0444\u043E\u043D\u043E\u043C, 10-30 \u043C\u0438\u043D)",
+    group: "media",
+    buildPrompt: ({ activeFileBasename, activeFilePath }) => {
+      if (isTopicFile(activeFilePath) && activeFileBasename) return `/slide-deck [[${activeFileBasename}]]`;
+      return `/slide-deck`;
+    }
+  },
+  {
+    id: "guide-infographic",
+    name: "Guide: Infographic for topic",
+    slashCommand: "/infographic",
+    icon: "image",
+    needsActiveFile: false,
+    description: "\u0418\u043D\u0444\u043E\u0433\u0440\u0430\u0444\u0438\u043A\u0430 (PNG one-pager) \u043F\u043E \u0442\u0435\u043C\u0435 \u0447\u0435\u0440\u0435\u0437 NotebookLM (\u0444\u043E\u043D\u043E\u043C)",
+    group: "media",
+    buildPrompt: ({ activeFileBasename, activeFilePath }) => {
+      if (isTopicFile(activeFilePath) && activeFileBasename) return `/infographic [[${activeFileBasename}]]`;
+      return `/infographic`;
+    }
+  },
+  {
+    id: "guide-find",
+    name: "Guide: Ask library",
+    slashCommand: "/find",
+    icon: "search",
+    needsActiveFile: false,
+    description: "Grounded chat \u043F\u043E NLM-\u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0435 \u043E\u0431\u043B\u0430\u0441\u0442\u0438 (\u0441 \u0446\u0438\u0442\u0430\u0442\u0430\u043C\u0438 \u043D\u0430 \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A\u0438)",
+    group: "knowledge",
+    buildPrompt: ({ activeFileBasename, activeFilePath, extraArgs }) => {
+      const query = extraArgs?.query?.trim();
+      const topicHint = isTopicFile(activeFilePath) && activeFileBasename ? `[[${activeFileBasename}]] ` : "";
+      return query ? `/find ${topicHint}${query}` : `/find`;
+    }
+  },
+  {
+    id: "guide-log",
+    name: "Guide: Log event",
+    slashCommand: "/log",
+    icon: "edit-3",
+    needsActiveFile: false,
+    description: "\u0417\u0430\u0444\u0438\u043A\u0441\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0430\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u044C \u0432 \u0436\u0443\u0440\u043D\u0430\u043B\u0435 \u0434\u043D\u044F",
+    group: "daily",
+    buildPrompt: ({ extraArgs }) => {
+      const text = extraArgs?.text?.trim();
+      return text ? `/log ${text}` : `/log`;
+    }
+  },
+  {
+    id: "guide-nlm-recover",
+    name: "Guide: Recover NLM media",
+    slashCommand: "/nlm-recover",
+    icon: "refresh-cw",
+    needsActiveFile: false,
+    description: "\u0421\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0438\u0440\u043E\u0432\u0430\u0442\u044C frontmatter \u0438 NLM-\u0441\u0435\u043A\u0446\u0438\u0438 \u043F\u043E \u0443\u0436\u0435 \u0441\u043A\u0430\u0447\u0430\u043D\u043D\u044B\u043C \u043C\u0435\u0434\u0438\u0430",
+    group: "system",
+    buildPrompt: () => `/nlm-recover`
+  },
+  {
+    id: "guide-nlm-finalize",
+    name: "Guide: Finalize NLM jobs",
+    slashCommand: "/nlm-finalize",
+    icon: "wand-sparkles",
+    needsActiveFile: false,
+    description: "\u0410\u0433\u0435\u043D\u0442\u043D\u043E \u0434\u043E\u0432\u0435\u0441\u0442\u0438 \u0433\u043E\u0442\u043E\u0432\u044B\u0439 NLM-job: \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0442\u0435\u043C\u044B \u0438 \u0437\u0430\u043A\u0440\u044B\u0442\u044C job",
+    group: "system",
+    buildPrompt: ({ extraArgs }) => {
+      const job = extraArgs?.job?.trim();
+      return job ? `/nlm-finalize ${argValue(job)}` : `/nlm-finalize`;
+    }
+  },
+  {
+    id: "guide-mock-interview",
+    name: "Guide: Mock interview...",
+    slashCommand: "/mock-interview",
+    icon: "user-check",
+    needsActiveFile: false,
+    description: "Mock \u0438\u043D\u0442\u0435\u0440\u0432\u044C\u044E \u0441 persona FAANG, \u0437\u0430\u0437\u0435\u043C\u043B\u0451\u043D\u043D\u044B\u0439 \u043D\u0430 \u043A\u043E\u0440\u043F\u0443\u0441 prep-\u043E\u0431\u043B\u0430\u0441\u0442\u0438",
+    group: "knowledge",
+    buildPrompt: ({ extraArgs }) => {
+      const area = extraArgs?.area?.trim();
+      return area ? `/mock-interview area=${argValue(area)}` : `/mock-interview`;
     }
   },
   {
@@ -855,6 +981,7 @@ var GUIDE_COMMANDS = [
     icon: "trash-2",
     needsActiveFile: false,
     description: "\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441 (\u0441 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u0435\u043C, \u0431\u044D\u043A\u0430\u043F \u0432 .backups/)",
+    group: "system",
     buildPrompt: ({ extraArgs }) => {
       if (extraArgs?.area) return `/reset [[${extraArgs.area}]]`;
       return `/reset`;
@@ -867,6 +994,7 @@ var GUIDE_COMMANDS = [
     icon: "plus-square",
     needsActiveFile: false,
     description: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u043D\u043E\u0432\u0443\u044E \u043E\u0431\u043B\u0430\u0441\u0442\u044C \u0437\u043D\u0430\u043D\u0438\u0439",
+    group: "system",
     buildPrompt: ({ extraArgs }) => {
       const parts = ["/add-area"];
       if (extraArgs?.name) parts.push(`name=${argValue(extraArgs.name)}`);
@@ -882,8 +1010,198 @@ function argValue(value) {
   if (/^[A-Za-z0-9а-яА-ЯёЁ_.#-]+$/.test(value)) return value;
   return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
-function isTopicFile(path4) {
-  return Boolean(path4?.includes("10_\u0442\u0435\u043C\u044B/") || path4?.includes("10_topics/"));
+function isTopicFile(path7) {
+  return Boolean(path7?.includes("10_\u0442\u0435\u043C\u044B/") || path7?.includes("10_topics/"));
+}
+
+// src/nlm.ts
+var import_node_child_process3 = require("node:child_process");
+var fs3 = __toESM(require("node:fs"));
+var path3 = __toESM(require("node:path"));
+function runCli(bin, args, timeoutMs = 15e3) {
+  return new Promise((resolve) => {
+    const child = (0, import_node_child_process3.spawn)(bin, args, { env: process.env });
+    let stdout = "";
+    let stderr = "";
+    let killed = false;
+    const t = setTimeout(() => {
+      killed = true;
+      child.kill("SIGTERM");
+    }, timeoutMs);
+    child.stdout.on("data", (d) => {
+      stdout += d.toString();
+    });
+    child.stderr.on("data", (d) => {
+      stderr += d.toString();
+    });
+    child.on("close", (code) => {
+      clearTimeout(t);
+      resolve({ stdout, stderr: killed ? stderr + "\n(timeout)" : stderr, code: code ?? -1 });
+    });
+    child.on("error", (e) => {
+      clearTimeout(t);
+      resolve({ stdout, stderr: stderr + "\n" + String(e), code: -1 });
+    });
+  });
+}
+async function nlmAuthCheck(bin) {
+  const { stdout, stderr, code } = await runCli(bin, ["auth", "check", "--json"]);
+  if (code !== 0) {
+    return { ok: false, error: stderr || stdout || `exit ${code}` };
+  }
+  try {
+    const json = JSON.parse(stdout);
+    const ok = json.status === "ok" && json.checks?.sid_cookie === true && json.checks?.cookies_present === true;
+    const account = json.details?.account_email || json.details?.account || void 0;
+    return { ok, account, raw: json };
+  } catch (e) {
+    return { ok: false, error: "parse error: " + String(e) };
+  }
+}
+async function nlmListNotebooks(bin) {
+  const { stdout, stderr, code } = await runCli(bin, ["list", "--json"], 3e4);
+  if (code !== 0) {
+    return { notebooks: [], error: stderr || stdout || `exit ${code}` };
+  }
+  try {
+    const json = JSON.parse(stdout);
+    const list = (json.notebooks || []).map((n) => ({
+      id: n.id,
+      title: n.title || "(\u0431\u0435\u0437 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u044F)",
+      isOwner: !!n.is_owner,
+      createdAt: n.created_at || ""
+    }));
+    return { notebooks: list };
+  } catch (e) {
+    return { notebooks: [], error: "parse error: " + String(e) };
+  }
+}
+function nlmLoginSpawn(bin, browser = "chrome") {
+  const child = (0, import_node_child_process3.spawn)(bin, ["login", "--browser", browser], {
+    env: process.env,
+    detached: true,
+    stdio: "ignore"
+  });
+  child.unref();
+}
+var NLM_REL_PATH = path3.join("vault", "00_\u043F\u0440\u043E\u0444\u0438\u043B\u044C", "nlm.md");
+var AREAS_REL_PATH = path3.join("vault", "00_\u043F\u0440\u043E\u0444\u0438\u043B\u044C", "areas.md");
+function nlmConfigPath(repoRoot) {
+  return path3.join(repoRoot, NLM_REL_PATH);
+}
+function readAreas(repoRoot) {
+  const p = path3.join(repoRoot, AREAS_REL_PATH);
+  if (!fs3.existsSync(p)) return [];
+  const text = fs3.readFileSync(p, "utf-8");
+  const areas = [];
+  for (const line of text.split("\n")) {
+    const m = line.match(/^\|\s*`([^`]+)`\s*\|/);
+    if (m) areas.push(m[1]);
+  }
+  return areas;
+}
+function areasWithNotebooks(repoRoot) {
+  const areas = readAreas(repoRoot);
+  const cfg = readNlmConfig(repoRoot);
+  return areas.filter((a) => {
+    const entry = cfg.notebooks.get(a);
+    return entry && entry.id && entry.id.length > 0;
+  });
+}
+function readNlmConfig(repoRoot) {
+  const p = nlmConfigPath(repoRoot);
+  const config = { notebooks: /* @__PURE__ */ new Map(), globals: {} };
+  if (!fs3.existsSync(p)) return config;
+  const text = fs3.readFileSync(p, "utf-8");
+  for (const line of text.split("\n")) {
+    const m = line.match(/^\|\s*`([^`]+)`\s*\|\s*([^|]*)\s*\|\s*([^|]*)\s*\|/);
+    if (!m) continue;
+    const area = m[1].trim();
+    const id = m[2].trim();
+    const comment = m[3].trim();
+    config.notebooks.set(area, { id, comment });
+  }
+  const yamlMatch = text.match(/```yaml\s*\n([\s\S]*?)```/);
+  if (yamlMatch) {
+    for (const line of yamlMatch[1].split("\n")) {
+      const kv = line.match(/^(\w+):\s*(.*)$/);
+      if (!kv) continue;
+      const key = kv[1];
+      const value = kv[2].replace(/\s*#.*$/, "").trim();
+      config.globals[key] = value;
+    }
+  }
+  return config;
+}
+function writeNlmConfig(repoRoot, config) {
+  const p = nlmConfigPath(repoRoot);
+  if (!fs3.existsSync(p)) {
+    throw new Error(`nlm.md \u043D\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442: ${p}. \u0421\u043E\u0437\u0434\u0430\u0439 \u043F\u043E vault-template/00_\u043F\u0440\u043E\u0444\u0438\u043B\u044C/nlm.md`);
+  }
+  const text = fs3.readFileSync(p, "utf-8");
+  const lines = text.split("\n");
+  const newLines = lines.map((line) => {
+    const tableMatch = line.match(/^(\|\s*`([^`]+)`\s*\|)\s*([^|]*)\s*\|\s*([^|]*)\s*\|(.*)$/);
+    if (tableMatch) {
+      const prefix = tableMatch[1];
+      const area = tableMatch[2];
+      const existingComment = tableMatch[4].trim();
+      const tail = tableMatch[5];
+      const updated = config.notebooks.get(area);
+      if (!updated) return line;
+      const comment = updated.comment || existingComment;
+      return `${prefix} ${updated.id} | ${comment} |${tail}`;
+    }
+    return line;
+  });
+  const present = /* @__PURE__ */ new Set();
+  let yamlStart = -1;
+  let yamlEnd = -1;
+  for (let i = 0; i < newLines.length; i++) {
+    const l = newLines[i];
+    if (l.trim() === "```yaml") {
+      yamlStart = i;
+      continue;
+    }
+    if (l.trim() === "```" && yamlStart >= 0 && yamlEnd < 0) {
+      yamlEnd = i;
+      continue;
+    }
+    if (yamlStart < 0 || yamlEnd >= 0) continue;
+    const kv = l.match(/^(\w+):\s*(.*)$/);
+    if (!kv) continue;
+    const key = kv[1];
+    present.add(key);
+    const typedKey = key;
+    if (config.globals[typedKey] !== void 0) {
+      newLines[i] = `${key}: ${config.globals[typedKey]}`;
+    }
+  }
+  if (yamlStart >= 0 && yamlEnd >= 0) {
+    const toAppend = [];
+    for (const [k, v] of Object.entries(config.globals)) {
+      if (v === void 0) continue;
+      if (present.has(k)) continue;
+      toAppend.push(`${k}: ${v}`);
+    }
+    if (toAppend.length > 0) {
+      newLines.splice(yamlEnd, 0, ...toAppend);
+    }
+  }
+  const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  let frontmatterEnd = -1;
+  for (let i = 1; i < newLines.length; i++) {
+    if (newLines[i].trim() === "---") {
+      frontmatterEnd = i;
+      break;
+    }
+  }
+  for (let i = 0; i < (frontmatterEnd === -1 ? newLines.length : frontmatterEnd); i++) {
+    if (newLines[i].startsWith("updated:")) {
+      newLines[i] = `updated: ${today}`;
+    }
+  }
+  fs3.writeFileSync(p, newLines.join("\n"), "utf-8");
 }
 
 // src/view.ts
@@ -908,14 +1226,17 @@ var GuideView = class extends import_obsidian.ItemView {
   actionIconEl;
   actionTextEl;
   messagesEl;
+  helpEl;
   inputAreaEl;
   inputEl;
   inputHintEl;
   commandButtons = [];
+  helpVisible = false;
   // Состояние
   pendingQuestion = null;
   pendingForm = null;
   acceptingFollowUp = false;
+  lastNlmFinalizeAttempt = /* @__PURE__ */ new Map();
   getViewType() {
     return GUIDE_VIEW_TYPE;
   }
@@ -929,17 +1250,46 @@ var GuideView = class extends import_obsidian.ItemView {
     const root = this.containerEl.children[1];
     root.empty();
     root.addClass("guide-view");
-    this.cmdBarEl = root.createDiv({ cls: "guide-cmd-bar" });
     this.commandButtons = [];
-    for (const cmd of GUIDE_COMMANDS) {
-      const btn = this.cmdBarEl.createEl("button", { cls: "guide-cmd-btn" });
+    const topBar = root.createDiv({ cls: "guide-top-bar" });
+    const todayCmd = GUIDE_COMMANDS.find((cmd) => cmd.id === "guide-today");
+    if (todayCmd) {
+      const btn = topBar.createEl("button", { cls: "guide-cmd-btn guide-cmd-btn-primary" });
       const iconEl = btn.createSpan({ cls: "guide-cmd-icon" });
-      (0, import_obsidian.setIcon)(iconEl, cmd.icon);
-      btn.createSpan({ cls: "guide-cmd-label", text: shortLabel(cmd) });
-      btn.setAttribute("title", cmd.description || cmd.name);
-      btn.setAttribute("aria-label", cmd.name);
-      btn.onclick = () => this.runCommand(cmd);
+      (0, import_obsidian.setIcon)(iconEl, todayCmd.icon);
+      btn.createSpan({ cls: "guide-cmd-label", text: "today" });
+      btn.setAttribute("title", todayCmd.description || todayCmd.name);
+      btn.setAttribute("aria-label", todayCmd.name);
+      btn.onclick = () => this.runCommand(todayCmd);
       this.commandButtons.push(btn);
+    }
+    const helpBtn = topBar.createEl("button", { cls: "guide-help-btn", attr: { title: "\u0413\u0430\u0439\u0434 \u043F\u043E \u043F\u043B\u0430\u0433\u0438\u043D\u0443" } });
+    (0, import_obsidian.setIcon)(helpBtn.createSpan({ cls: "guide-help-icon" }), "help-circle");
+    helpBtn.onclick = () => this.toggleHelp();
+    this.cmdBarEl = root.createDiv({ cls: "guide-cmd-bar" });
+    const groups = [
+      { key: "daily", title: "\u0415\u0436\u0435\u0434\u043D\u0435\u0432\u043D\u043E\u0435", hint: "\u0427\u0442\u043E \u0434\u0435\u043B\u0430\u0442\u044C \u0441\u0435\u0433\u043E\u0434\u043D\u044F" },
+      { key: "knowledge", title: "\u0417\u043D\u0430\u043D\u0438\u044F", hint: "\u0423\u0447\u0438\u0442\u044C \u0438 \u043F\u0440\u043E\u0432\u0435\u0440\u044F\u0442\u044C" },
+      { key: "media", title: "\u041C\u0435\u0434\u0438\u0430 NLM", hint: "\u041F\u043E\u0434\u043A\u0430\u0441\u0442 / \u0432\u0438\u0434\u0435\u043E / \u0441\u043B\u0430\u0439\u0434\u044B / \u0438\u043D\u0444\u043E\u0433\u0440\u0430\u0444\u0438\u043A\u0430" },
+      { key: "system", title: "\u0421\u0435\u0440\u0432\u0438\u0441", hint: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 vault \u0438 \u0432\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435" }
+    ];
+    for (const g of groups) {
+      const section = this.cmdBarEl.createDiv({ cls: "guide-cmd-group" });
+      const head = section.createDiv({ cls: "guide-cmd-group-head" });
+      head.createSpan({ cls: "guide-cmd-group-title", text: g.title });
+      head.createSpan({ cls: "guide-cmd-group-hint", text: g.hint });
+      const body = section.createDiv({ cls: "guide-cmd-group-body" });
+      for (const cmd of GUIDE_COMMANDS) {
+        if (cmd.group !== g.key) continue;
+        const btn = body.createEl("button", { cls: "guide-cmd-btn" });
+        const iconEl = btn.createSpan({ cls: "guide-cmd-icon" });
+        (0, import_obsidian.setIcon)(iconEl, cmd.icon);
+        btn.createSpan({ cls: "guide-cmd-label", text: shortLabel(cmd) });
+        btn.setAttribute("title", cmd.description || cmd.name);
+        btn.setAttribute("aria-label", cmd.name);
+        btn.onclick = () => this.runCommand(cmd);
+        this.commandButtons.push(btn);
+      }
     }
     this.headerEl = root.createDiv({ cls: "guide-header" });
     this.headerSpinnerEl = this.headerEl.createDiv({ cls: "guide-header-spinner" });
@@ -956,6 +1306,9 @@ var GuideView = class extends import_obsidian.ItemView {
     this.actionTextEl = this.actionEl.createSpan({ cls: "guide-action-text" });
     this.messagesEl = root.createDiv({ cls: "guide-messages" });
     this.renderEmptyState();
+    this.helpEl = root.createDiv({ cls: "guide-help" });
+    this.helpEl.style.display = "none";
+    this.renderHelpContent();
     this.inputAreaEl = root.createDiv({ cls: "guide-input-area disabled" });
     this.inputEl = this.inputAreaEl.createEl("textarea", {
       cls: "guide-input",
@@ -974,6 +1327,114 @@ var GuideView = class extends import_obsidian.ItemView {
   }
   async onClose() {
     this.stopSession();
+  }
+  // ---------------------------------------------------------------------------
+  // Help overlay
+  // ---------------------------------------------------------------------------
+  toggleHelp() {
+    this.helpVisible = !this.helpVisible;
+    this.helpEl.style.display = this.helpVisible ? "" : "none";
+    this.messagesEl.style.display = this.helpVisible ? "none" : "";
+  }
+  renderHelpContent() {
+    const root = this.helpEl;
+    root.empty();
+    const header = root.createDiv({ cls: "guide-help-header" });
+    header.createDiv({ cls: "guide-help-title", text: "Guide \u2014 \u043A\u043E\u0440\u043E\u0442\u043A\u0438\u0439 \u0433\u0430\u0439\u0434" });
+    const closeBtn = header.createEl("button", { cls: "guide-help-close", text: "\u0417\u0430\u043A\u0440\u044B\u0442\u044C" });
+    closeBtn.onclick = () => this.toggleHelp();
+    const intro = root.createDiv({ cls: "guide-help-section" });
+    intro.createEl("p", {
+      text: "Vault \u044D\u0442\u043E \u043F\u0430\u043C\u044F\u0442\u044C (\u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0432 Obsidian). \u042D\u0442\u043E\u0442 \u043F\u043B\u0430\u0433\u0438\u043D \u2014 UI \u043A \u0434\u0432\u0438\u0436\u043A\u0443: \u043A\u043B\u0438\u043A \u043F\u043E \u043A\u043E\u043C\u0430\u043D\u0434\u0435 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442 Claude/Codex CLI, \u043A\u043E\u0442\u043E\u0440\u044B\u0439 \u0447\u0438\u0442\u0430\u0435\u0442 vault \u0438 \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u043E\u0431\u0440\u0430\u0442\u043D\u043E."
+    });
+    intro.createEl("p", {
+      text: "\u0414\u043E\u043B\u0433\u0438\u0435 \u0437\u0430\u0434\u0430\u0447\u0438 (\u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F NLM \u043C\u0435\u0434\u0438\u0430) \u0443\u0445\u043E\u0434\u044F\u0442 \u0432 \u0444\u043E\u043D \u2014 kontrol \u043F\u043E \u0441\u0442\u0430\u0442\u0443\u0441\u0443 \u0432\u043E frontmatter \u0438 job-\u0444\u0430\u0439\u043B\u0430\u043C."
+    });
+    const flow = root.createDiv({ cls: "guide-help-section" });
+    flow.createEl("h4", { text: "\u0422\u0438\u043F\u0438\u0447\u043D\u044B\u0439 \u0434\u0435\u043D\u044C" });
+    const ol = flow.createEl("ol");
+    ol.createEl("li", { text: "today \u2014 \u0447\u0442\u043E \u043F\u0440\u043E\u0441\u0440\u043E\u0447\u0435\u043D\u043E, \u0447\u0442\u043E \u0441\u043B\u0443\u0448\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043B\u0430\u0442\u044C." });
+    ol.createEl("li", { text: "quiz \u2014 \u0442\u0435\u0441\u0442 \u043F\u043E \u0442\u0435\u043C\u0435 (\u0431\u0435\u0440\u0451\u0442 \u0430\u043A\u0442\u0438\u0432\u043D\u0443\u044E \u0438\u043B\u0438 \u043F\u0440\u043E\u0441\u0440\u043E\u0447\u0435\u043D\u043D\u0443\u044E)." });
+    ol.createEl("li", { text: "\u0420\u0435\u0448\u0430\u0435\u0448\u044C \u0442\u0435\u0441\u0442 \u0432 Obsidian (\u0442\u0435\u043A\u0441\u0442) \u0438\u043B\u0438 IntelliJ (\u043A\u043E\u0434)." });
+    ol.createEl("li", { text: "grade \u2014 \u043E\u0446\u0435\u043D\u043A\u0430, \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435 confidence/next_review." });
+    ol.createEl("li", { text: "log \u2014 \u0432\u043D\u0435\u0441\u0438\u0441\u0442\u0435\u043C\u043D\u044B\u0435 \u0441\u043E\u0431\u044B\u0442\u0438\u044F (\u043A\u043D\u0438\u0433\u0438, \u0434\u043E\u043A\u043B\u0430\u0434\u044B, \u043E\u0431\u0441\u0443\u0436\u0434\u0435\u043D\u0438\u044F)." });
+    const sections = [
+      {
+        title: "\u0415\u0436\u0435\u0434\u043D\u0435\u0432\u043D\u043E\u0435",
+        hint: "Routine \u0437\u0430 \u0434\u0435\u043D\u044C.",
+        cmds: [
+          { slash: "/today", desc: "\u0423\u0442\u0440\u0435\u043D\u043D\u0438\u0439 \u0444\u043E\u043A\u0443\u0441: \u043F\u0440\u043E\u0441\u0440\u043E\u0447\u043A\u0430 + \u0433\u043E\u0442\u043E\u0432\u044B\u0435 \u043C\u0435\u0434\u0438\u0430 + \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u044F." },
+          { slash: "/quiz", desc: "\u0422\u0435\u0441\u0442 \u043F\u043E \u0430\u043A\u0442\u0438\u0432\u043D\u043E\u0439 \u0442\u0435\u043C\u0435 \u0438\u043B\u0438 \u043F\u0440\u043E\u0441\u0440\u043E\u0447\u0435\u043D\u043D\u043E\u0439 (\u0430\u0442\u043E\u043C\u0430\u0440\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u0432 40_\u0442\u0435\u0441\u0442\u044B/)." },
+          { slash: "/grade", desc: "\u041E\u0446\u0435\u043D\u043A\u0430 \u0440\u0435\u0448\u0451\u043D\u043D\u043E\u0433\u043E \u0442\u0435\u0441\u0442\u0430, \u0430\u043F\u0434\u0435\u0439\u0442 \u0443\u0440\u043E\u0432\u043D\u044F, \u0430\u0432\u0442\u043E\u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0438 \u043F\u043E \u043F\u0440\u043E\u0431\u0435\u043B\u0430\u043C." },
+          { slash: "/review", desc: "Self-check \u0431\u0435\u0437 \u0442\u0435\u0441\u0442\u0430: \u043E\u0442\u0432\u0435\u0442\u0438\u043B \u0440\u0443\u043A\u0430\u043C\u0438 \u2014 \u043E\u0431\u043D\u043E\u0432\u0438\u043B\u0438 confidence/next_review." },
+          { slash: "/log", desc: "\u0417\u0430\u043F\u0438\u0441\u044C \u043E \u0432\u043D\u0435\u0441\u0438\u0441\u0442\u0435\u043C\u043D\u043E\u0439 \u0430\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u0438 \u0432 60_\u0436\u0443\u0440\u043D\u0430\u043B/<\u0434\u0430\u0442\u0430>.md." }
+        ]
+      },
+      {
+        title: "\u0417\u043D\u0430\u043D\u0438\u044F",
+        hint: "\u0421\u0442\u0440\u043E\u0438\u0442\u044C \u043A\u043E\u0440\u043F\u0443\u0441 \u0438 \u043F\u0440\u043E\u0432\u0435\u0440\u044F\u0442\u044C \u043F\u043E\u043D\u0438\u043C\u0430\u043D\u0438\u0435.",
+        cmds: [
+          { slash: "/learn", desc: "\u041C\u0430\u0440\u0448\u0440\u0443\u0442 \u043F\u043E \u043E\u0431\u043B\u0430\u0441\u0442\u0438 \u043E\u0442 \u043D\u0443\u043B\u044F \u0441 \u0442\u043E\u043F\u043E\u0441\u043E\u0440\u0442\u043E\u043C \u043F\u043E prereqs." },
+          { slash: "/decompose", desc: "\u0417\u0430\u0434\u0430\u0447\u0430 \u2192 \u0433\u0440\u0430\u0444 \u0430\u0442\u043E\u043C\u0430\u0440\u043D\u044B\u0445 \u0442\u0435\u043C \u0441 \u043A\u0430\u043B\u0438\u0431\u0440\u043E\u0432\u043A\u043E\u0439." },
+          { slash: "/atomic-note", desc: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043E\u0434\u043D\u0443 \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0442\u0435\u043C\u044B \u0441\u043E \u0441\u043A\u0435\u043B\u0435\u0442\u043E\u043C L1-L5." },
+          { slash: "/find", desc: "Grounded chat \u043F\u043E NLM-\u043D\u043E\u0442\u0431\u0443\u043A\u0443 \u043E\u0431\u043B\u0430\u0441\u0442\u0438 (\u0441 \u0446\u0438\u0442\u0430\u0442\u0430\u043C\u0438)." },
+          { slash: "/project", desc: "\u041C\u0438\u043D\u0438-\u043F\u0440\u043E\u0435\u043A\u0442 \u043F\u043E\u0434 \u0442\u0435\u043C\u044B \u0441 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D\u043D\u044B\u043C \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441\u043E\u043C." },
+          { slash: "/mock-interview", desc: "Mock \u0441 persona FAANG, \u0437\u0430\u0437\u0435\u043C\u043B\u0451\u043D \u043D\u0430 \u043A\u043E\u0440\u043F\u0443\u0441 NLM." }
+        ]
+      },
+      {
+        title: "\u041C\u0435\u0434\u0438\u0430 NLM",
+        hint: "\u0414\u043E\u043B\u0433\u0438\u0435 \u0444\u043E\u043D\u043E\u0432\u044B\u0435 \u0437\u0430\u0434\u0430\u0447\u0438 \u0432 NotebookLM (10-30 \u043C\u0438\u043D).",
+        cmds: [
+          { slash: "/podcast", desc: "Audio overview (mp3) \u0432 _\u043C\u0435\u0434\u0438\u0430/\u0430\u0443\u0434\u0438\u043E/." },
+          { slash: "/video", desc: "Video overview (mp4) \u0432 _\u043C\u0435\u0434\u0438\u0430/\u0432\u0438\u0434\u0435\u043E/." },
+          { slash: "/slide-deck", desc: "Slide deck (pdf) \u0432 _\u043C\u0435\u0434\u0438\u0430/\u0441\u043B\u0430\u0439\u0434\u044B/." },
+          { slash: "/infographic", desc: "\u0418\u043D\u0444\u043E\u0433\u0440\u0430\u0444\u0438\u043A\u0430 (png one-pager) \u0432 _\u043C\u0435\u0434\u0438\u0430/\u0438\u043D\u0444\u043E\u0433\u0440\u0430\u0444\u0438\u043A\u0430/." }
+        ]
+      },
+      {
+        title: "\u0421\u0435\u0440\u0432\u0438\u0441",
+        hint: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 vault \u0438 \u0432\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435.",
+        cmds: [
+          { slash: "/nlm-recover", desc: "\u0418\u0434\u0435\u043C\u043F\u043E\u0442\u0435\u043D\u0442\u043D\u044B\u0439 \u043F\u043E\u0438\u0441\u043A \u0441\u043A\u0430\u0447\u0430\u043D\u043D\u044B\u0445 \u043C\u0435\u0434\u0438\u0430 \u0438 \u043F\u043E\u0434\u0432\u044F\u0437\u043A\u0430 \u043A \u0442\u0435\u043C\u0430\u043C." },
+          { slash: "/nlm-finalize", desc: "\u0410\u0433\u0435\u043D\u0442\u043D\u043E \u0434\u043E\u0432\u043E\u0434\u0438\u0442 \u0433\u043E\u0442\u043E\u0432\u044B\u0439 NLM-job: \u0443\u043B\u0443\u0447\u0448\u0430\u0435\u0442 \u0441\u0435\u043A\u0446\u0438\u044E \u0442\u0435\u043C\u044B." },
+          { slash: "/add-area", desc: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u043D\u043E\u0432\u0443\u044E \u043E\u0431\u043B\u0430\u0441\u0442\u044C \u0437\u043D\u0430\u043D\u0438\u0439 (\u043E\u0434\u043D\u0430 \u0444\u043E\u0440\u043C\u0430)." },
+          { slash: "/reset", desc: "\u0414\u0435\u0441\u0442\u0440\u0443\u043A\u0442\u0438\u0432\u043D\u043E \u043E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441. \u0411\u044D\u043A\u0430\u043F \u0432 .backups/." }
+        ]
+      }
+    ];
+    for (const sec of sections) {
+      const block = root.createDiv({ cls: "guide-help-section" });
+      block.createEl("h4", { text: sec.title });
+      block.createEl("p", { cls: "guide-help-hint", text: sec.hint });
+      const dl = block.createEl("dl", { cls: "guide-help-cmds" });
+      for (const c of sec.cmds) {
+        dl.createEl("dt", { text: c.slash });
+        dl.createEl("dd", { text: c.desc });
+      }
+    }
+    const tips = root.createDiv({ cls: "guide-help-section" });
+    tips.createEl("h4", { text: "\u041F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0438" });
+    const ul = tips.createEl("ul");
+    ul.createEl("li", { text: "Settings \u2192 Guide \u2192 NotebookLM \u2014 provider, \u043C\u0430\u043F\u043F\u0438\u043D\u0433 area \u2192 notebook, \u0434\u0435\u0444\u043E\u043B\u0442\u044B \u044F\u0437\u044B\u043A\u0430/\u0444\u043E\u0440\u043C\u0430\u0442\u0430 \u0434\u043B\u044F \u0432\u0441\u0435\u0445 \u0430\u0440\u0442\u0435\u0444\u0430\u043A\u0442\u043E\u0432." });
+    ul.createEl("li", { text: "\u041A\u043D\u043E\u043F\u043A\u0438 \u0431\u0435\u0437 \u0430\u043A\u0442\u0438\u0432\u043D\u043E\u0439 \u0442\u0435\u043C\u044B \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u044E\u0442 \u043A\u043E\u043D\u0442\u0435\u043A\u0441\u0442: \u043A\u0430\u043A\u0430\u044F \u0437\u0430\u043C\u0435\u0442\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u0430 \u0432 Obsidian." });
+    ul.createEl("li", { text: "\u0414\u043E\u043B\u0433\u0438\u0439 NLM job \u0432 \u0444\u043E\u043D\u0435 \u2192 frontmatter \u0442\u0435\u043C\u044B \u043F\u043E\u043B\u0443\u0447\u0438\u0442 status: ready, \u0441\u0435\u043A\u0446\u0438\u044F \u0434\u043E\u043F\u0438\u0448\u0435\u0442\u0441\u044F. /nlm-recover \u043F\u043E\u0434\u043D\u0438\u043C\u0435\u0442 \u0441\u0438\u0440\u043E\u0442 \u0435\u0441\u043B\u0438 \u043D\u043E\u0443\u0442 \u043F\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u043B\u0438." });
+    ul.createEl("li", { text: "Reset \u043D\u0435 \u0442\u0440\u043E\u0433\u0430\u0435\u0442 \u043F\u0440\u043E\u0444\u0438\u043B\u044C \u0438 areas, \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441 \u0438 \u0442\u0435\u0441\u0442\u044B. \u0411\u044D\u043A\u0430\u043F \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438." });
+  }
+  async maybeFinalizeReadyNlmJob(reason = "manual") {
+    if (this.session || this.pendingForm || this.pendingQuestion) return;
+    if (!this.plugin.repoRoot || !this.plugin.isConfigured()) return;
+    const job = findReadyNlmJob(this.plugin.repoRoot);
+    if (!job) return;
+    const now = Date.now();
+    const lastAttempt = this.lastNlmFinalizeAttempt.get(job.relativePath) || 0;
+    if (reason !== "manual" && now - lastAttempt < 10 * 60 * 1e3) return;
+    this.lastNlmFinalizeAttempt.set(job.relativePath, now);
+    const cmd = GUIDE_COMMANDS.find((c) => c.id === "guide-nlm-finalize");
+    if (!cmd) return;
+    this.clearMessages();
+    this.addSystemMessage("NLM media \u0433\u043E\u0442\u043E\u0432\u043E, \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u044E \u0430\u0433\u0435\u043D\u0442\u043D\u0443\u044E \u0444\u0438\u043D\u0430\u043B\u0438\u0437\u0430\u0446\u0438\u044E \u0437\u0430\u043C\u0435\u0442\u043A\u0438");
+    await this.runWithPrompt(cmd, `/nlm-finalize "${job.relativePath}"`);
   }
   // ---------------------------------------------------------------------------
   // Запуск команды
@@ -996,6 +1457,14 @@ var GuideView = class extends import_obsidian.ItemView {
       new import_obsidian.Notice("Guide: Review \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0441 \u0437\u0430\u043C\u0435\u0442\u043A\u043E\u0439 \u0442\u0435\u043C\u044B \u0438\u0437 10_\u0442\u0435\u043C\u044B.");
       return;
     }
+    if (isLocalNlmArtifactCommand(cmd.id) && isTopicPath(ctx.activeFilePath) && ctx.activeFileBasename) {
+      await this.runLocalNlmArtifact(cmd, ctx.activeFileBasename);
+      return;
+    }
+    if (cmd.id === "guide-nlm-recover") {
+      await this.runLocalNlmRecover(cmd, isTopicPath(ctx.activeFilePath) ? ctx.activeFileBasename : void 0);
+      return;
+    }
     if (cmd.id === "guide-add-area" && !ctx.extraArgs?.name) {
       this.startLocalForm("add-area", cmd, "name");
       return;
@@ -1010,6 +1479,18 @@ var GuideView = class extends import_obsidian.ItemView {
     }
     if (cmd.id === "guide-decompose" && !ctx.extraArgs?.task) {
       this.startLocalForm("decompose", cmd, "decompose_task");
+      return;
+    }
+    if (cmd.id === "guide-find" && !ctx.extraArgs?.query) {
+      this.startLocalForm("find", cmd, "find_query");
+      return;
+    }
+    if (cmd.id === "guide-log" && !ctx.extraArgs?.text) {
+      this.startLocalForm("log", cmd, "log_text");
+      return;
+    }
+    if (cmd.id === "guide-mock-interview" && !ctx.extraArgs?.area) {
+      this.startLocalForm("mock-interview", cmd, "mock_area");
       return;
     }
     const prompt = cmd.buildPrompt(ctx);
@@ -1045,6 +1526,7 @@ var GuideView = class extends import_obsidian.ItemView {
       claudePath: this.plugin.claudePath,
       codexPath: this.plugin.codexPath,
       codexModel: this.plugin.settings.codexModel,
+      codexSandbox: codexSandboxForPrompt(prompt),
       repoRoot,
       prompt
     });
@@ -1068,6 +1550,15 @@ var GuideView = class extends import_obsidian.ItemView {
     this.inputEl.disabled = false;
     this.setCommandButtonsDisabled(true);
     this.askLocalFormStep();
+  }
+  mockAreaOptions() {
+    if (!this.plugin.repoRoot) return [];
+    try {
+      const list = areasWithNotebooks(this.plugin.repoRoot);
+      return list.length > 0 ? list : ["(\u043D\u0435\u0442 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u0445 \u043E\u0431\u043B\u0430\u0441\u0442\u0435\u0439 \u0432 nlm.md)"];
+    } catch {
+      return [];
+    }
   }
   askLocalFormStep() {
     const form = this.pendingForm;
@@ -1113,6 +1604,19 @@ var GuideView = class extends import_obsidian.ItemView {
       decompose_task: {
         message: "\u041E\u043F\u0438\u0448\u0438 \u0437\u0430\u0434\u0430\u0447\u0443 \u0438\u043B\u0438 \u0446\u0435\u043B\u044C \u0432 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u0439 \u0444\u043E\u0440\u043C\u0435. \u041E\u0442\u043A\u0443\u0434\u0430 \u0437\u0430\u0434\u0430\u0447\u0430 \u0432\u0441\u043F\u043B\u044B\u043B\u0430, \u0447\u0442\u043E \u043D\u0443\u0436\u043D\u043E \u0441\u0434\u0435\u043B\u0430\u0442\u044C, \u043A\u0430\u043A\u043E\u0439 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0436\u0434\u0451\u0448\u044C.",
         placeholder: "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440: \u043D\u0443\u0436\u043D\u043E \u0441\u0434\u0435\u043B\u0430\u0442\u044C exactly-once consumer \u0434\u043B\u044F \u043F\u043B\u0430\u0442\u0451\u0436\u043D\u043E\u0433\u043E \u0442\u043E\u043F\u0438\u043A\u0430 \u0432 Kafka"
+      },
+      find_query: {
+        message: "\u0427\u0442\u043E \u0438\u0441\u043A\u0430\u0442\u044C \u0432 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0435 NLM? \u0415\u0441\u043B\u0438 \u0430\u043A\u0442\u0438\u0432\u043D\u0430 \u0437\u0430\u043C\u0435\u0442\u043A\u0430 \u0442\u0435\u043C\u044B \u2014 \u043E\u0431\u043B\u0430\u0441\u0442\u044C \u0432\u043E\u0437\u044C\u043C\u0451\u0442\u0441\u044F \u0438\u0437 \u043D\u0435\u0451, \u0438\u043D\u0430\u0447\u0435 \u0430\u0433\u0435\u043D\u0442 \u0441\u043F\u0440\u043E\u0441\u0438\u0442.",
+        placeholder: "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440: \u0447\u0442\u043E \u041A\u043B\u0435\u043F\u043F\u043C\u0430\u043D \u043F\u0438\u0448\u0435\u0442 \u043F\u0440\u043E conflict resolution \u0432 multi-leader"
+      },
+      log_text: {
+        message: "\u0427\u0442\u043E \u0437\u0430\u0444\u0438\u043A\u0441\u0438\u0440\u043E\u0432\u0430\u0442\u044C? \u041C\u043E\u0436\u043D\u043E \u0441 [[\u0441\u0441\u044B\u043B\u043A\u0430\u043C\u0438 \u043D\u0430 \u0442\u0435\u043C\u044B]].",
+        placeholder: "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440: \u043F\u0440\u043E\u0441\u043B\u0443\u0448\u0430\u043B \u043F\u043E\u0434\u043A\u0430\u0441\u0442 [[\u0420\u0435\u043F\u043B\u0438\u043A\u0430\u0446\u0438\u044F]] \u0432 \u043C\u0435\u0442\u0440\u043E, \u043F\u043E\u043D\u044F\u043B sync/async"
+      },
+      mock_area: {
+        message: "\u041F\u043E \u043A\u0430\u043A\u043E\u0439 \u043E\u0431\u043B\u0430\u0441\u0442\u0438 \u043F\u0440\u043E\u0432\u043E\u0434\u0438\u043C mock? \u041A\u043E\u0440\u043F\u0443\u0441 \u0431\u0435\u0440\u0451\u0442\u0441\u044F \u0438\u0437 \u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u044E\u0449\u0435\u0433\u043E NLM-notebook'\u0430, \u043F\u043E\u044D\u0442\u043E\u043C\u0443 \u043F\u043E\u043A\u0430\u0437\u0430\u043D\u044B \u0442\u043E\u043B\u044C\u043A\u043E \u043E\u0431\u043B\u0430\u0441\u0442\u0438 \u0441 notebook_id \u0432 nlm.md.",
+        placeholder: "\u0412\u0432\u0435\u0434\u0438 name \u043E\u0431\u043B\u0430\u0441\u0442\u0438 \u0438\u043B\u0438 \u0432\u044B\u0431\u0435\u0440\u0438 \u0438\u0437 \u0441\u043F\u0438\u0441\u043A\u0430",
+        options: this.mockAreaOptions()
       }
     };
     const q = questions[form.step];
@@ -1192,6 +1696,18 @@ var GuideView = class extends import_obsidian.ItemView {
       return;
     } else if (form.step === "decompose_task") {
       form.values.task = value;
+      void this.finishLocalForm();
+      return;
+    } else if (form.step === "find_query") {
+      form.values.query = value;
+      void this.finishLocalForm();
+      return;
+    } else if (form.step === "log_text") {
+      form.values.text = value;
+      void this.finishLocalForm();
+      return;
+    } else if (form.step === "mock_area") {
+      form.values.area = value;
       void this.finishLocalForm();
       return;
     }
@@ -1439,12 +1955,130 @@ var GuideView = class extends import_obsidian.ItemView {
       claudePath: this.plugin.claudePath,
       codexPath: this.plugin.codexPath,
       codexModel: this.plugin.settings.codexModel,
+      codexSandbox: codexSandboxForPrompt(prompt),
       repoRoot,
       prompt
     });
     this.session.on((e) => this.onEvent(e));
     this.setCommandButtonsDisabled(true);
     this.session.start();
+  }
+  async runLocalNlmArtifact(cmd, topic) {
+    const repoRoot = this.plugin.repoRoot;
+    if (!repoRoot) {
+      new import_obsidian.Notice("\u041A\u043E\u0440\u0435\u043D\u044C \u0440\u0435\u043F\u043E guide \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D. \u041E\u0442\u043A\u0440\u043E\u0439 Settings \u2192 Guide.");
+      return;
+    }
+    const spec = localNlmArtifactSpec(cmd.id);
+    if (!spec) return;
+    const script = path4.join(repoRoot, "bin", spec.script);
+    const topicPath = path4.join(repoRoot, "vault", "10_\u0442\u0435\u043C\u044B", `${topic}.md`);
+    this.currentCommand = cmd;
+    this.clearMessages();
+    this.headerTitleEl.setText(cmd.name);
+    this.headerSpinnerEl.style.display = "none";
+    this.headerStopBtn.style.display = "none";
+    this.headerStatusEl.setText("\u043B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u0437\u0430\u043F\u0443\u0441\u043A");
+    this.actionEl.style.display = "none";
+    this.inputAreaEl.addClass("disabled");
+    this.inputEl.disabled = true;
+    this.addSystemMessage(`\u0417\u0430\u043F\u0443\u0441\u043A\u0430\u044E ${cmd.slashCommand} \u0432 \u0444\u043E\u043D\u0435`);
+    this.addUserMessage(`${cmd.slashCommand} [[${topic}]]`);
+    if (!fs4.existsSync(script)) {
+      this.addResultMessage({
+        status: "error",
+        command: cmd.slashCommand.slice(1),
+        message: `\u0421\u043A\u0440\u0438\u043F\u0442 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D: bin/${spec.script}`
+      });
+      this.cleanupAfterSession();
+      return;
+    }
+    if (!fs4.existsSync(topicPath)) {
+      this.addResultMessage({
+        status: "error",
+        command: cmd.slashCommand.slice(1),
+        message: `\u0422\u0435\u043C\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430: [[${topic}]]`
+      });
+      this.cleanupAfterSession();
+      return;
+    }
+    const note = fs4.readFileSync(topicPath, "utf8");
+    const pendingRe = new RegExp(`^${spec.statusField}:\\s*pending\\s*$`, "m");
+    if (pendingRe.test(note)) {
+      this.addResultMessage({
+        status: "ok",
+        command: cmd.slashCommand.slice(1),
+        updated: [`vault/10_\u0442\u0435\u043C\u044B/${topic}.md`],
+        message: `${spec.label} \u043F\u043E [[${topic}]] \u0443\u0436\u0435 \u0433\u0435\u043D\u0435\u0440\u0438\u0440\u0443\u0435\u0442\u0441\u044F.`,
+        next_action: "\u0414\u043E\u0436\u0434\u0438\u0441\u044C \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F \u0441\u0442\u0430\u0442\u0443\u0441\u0430 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435"
+      });
+      this.cleanupAfterSession();
+      return;
+    }
+    try {
+      const child = (0, import_node_child_process4.spawn)(script, [topic], {
+        cwd: repoRoot,
+        detached: true,
+        stdio: "ignore",
+        env: this.plugin.guideProcessEnv()
+      });
+      child.unref();
+    } catch (err) {
+      this.addResultMessage({
+        status: "error",
+        command: cmd.slashCommand.slice(1),
+        message: `\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C bin/${spec.script}: ${err.message}`
+      });
+      this.cleanupAfterSession();
+      return;
+    }
+    this.addResultMessage({
+      status: "ok",
+      command: cmd.slashCommand.slice(1),
+      updated: [`vault/10_\u0442\u0435\u043C\u044B/${topic}.md`],
+      next_action: "\u041F\u0440\u043E\u0432\u0435\u0440\u044C \u0441\u0442\u0430\u0442\u0443\u0441 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u0447\u0435\u0440\u0435\u0437 \u043D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u043C\u0438\u043D\u0443\u0442",
+      message: `${spec.label} \u043F\u043E [[${topic}]] \u0437\u0430\u043F\u0443\u0449\u0435\u043D \u0432 \u0444\u043E\u043D\u0435.`
+    });
+    this.cleanupAfterSession();
+  }
+  async runLocalNlmRecover(cmd, topic) {
+    const repoRoot = this.plugin.repoRoot;
+    if (!repoRoot) {
+      new import_obsidian.Notice("\u041A\u043E\u0440\u0435\u043D\u044C \u0440\u0435\u043F\u043E guide \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D. \u041E\u0442\u043A\u0440\u043E\u0439 Settings \u2192 Guide.");
+      return;
+    }
+    const script = path4.join(repoRoot, "bin", "nlm-recover.sh");
+    this.currentCommand = cmd;
+    this.clearMessages();
+    this.headerTitleEl.setText(cmd.name);
+    this.headerSpinnerEl.style.display = "none";
+    this.headerStopBtn.style.display = "none";
+    this.headerStatusEl.setText("\u043B\u043E\u043A\u0430\u043B\u044C\u043D\u0430\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430");
+    this.actionEl.style.display = "none";
+    this.inputAreaEl.addClass("disabled");
+    this.inputEl.disabled = true;
+    this.addSystemMessage("\u041F\u0440\u043E\u0432\u0435\u0440\u044F\u044E \u0441\u043A\u0430\u0447\u0430\u043D\u043D\u044B\u0435 NLM-\u043C\u0435\u0434\u0438\u0430 \u0438 \u0437\u0430\u043C\u0435\u0442\u043A\u0438");
+    this.addUserMessage(topic ? `/nlm-recover [[${topic}]]` : "/nlm-recover");
+    if (!fs4.existsSync(script)) {
+      this.addResultMessage({ status: "error", command: "nlm-recover", message: "\u0421\u043A\u0440\u0438\u043F\u0442 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D: bin/nlm-recover.sh" });
+      this.cleanupAfterSession();
+      return;
+    }
+    const res = (0, import_node_child_process4.spawnSync)(script, topic ? [topic] : [], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      env: this.plugin.guideProcessEnv()
+    });
+    const stdout = res.stdout || "";
+    const stderr = res.stderr || "";
+    const updated = stdout.split("\n").map((line) => line.match(/^\s*-\s+(vault\/.+)$/)?.[1]).filter((x) => Boolean(x));
+    this.addResultMessage({
+      status: res.status === 0 ? "ok" : "error",
+      command: "nlm-recover",
+      updated,
+      message: res.status === 0 ? "NLM media recovery complete" : stderr.trim() || stdout.trim() || "nlm-recover failed"
+    });
+    this.cleanupAfterSession();
   }
   // ---------------------------------------------------------------------------
   // Сообщения
@@ -1561,8 +2195,74 @@ function providerLabel(provider) {
 function isSkip(value) {
   return ["skip", "\u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C", "-", "\u043D\u0435\u0442", "none"].includes(value.trim().toLowerCase());
 }
-function isTopicPath(path4) {
-  return Boolean(path4?.includes("10_\u0442\u0435\u043C\u044B/") || path4?.includes("10_topics/"));
+function isTopicPath(path7) {
+  return Boolean(path7?.includes("10_\u0442\u0435\u043C\u044B/") || path7?.includes("10_topics/"));
+}
+function isLocalNlmArtifactCommand(id) {
+  return Boolean(localNlmArtifactSpec(id));
+}
+function localNlmArtifactSpec(id) {
+  switch (id) {
+    case "guide-podcast":
+      return { script: "nlm-podcast.sh", statusField: "nlm_audio_status", label: "\u041F\u043E\u0434\u043A\u0430\u0441\u0442" };
+    case "guide-video":
+      return { script: "nlm-video.sh", statusField: "nlm_video_status", label: "\u0412\u0438\u0434\u0435\u043E" };
+    case "guide-slide-deck":
+      return { script: "nlm-slide-deck.sh", statusField: "nlm_slide_status", label: "\u0421\u043B\u0430\u0439\u0434\u044B" };
+    case "guide-infographic":
+      return { script: "nlm-infographic.sh", statusField: "nlm_infographic_status", label: "\u0418\u043D\u0444\u043E\u0433\u0440\u0430\u0444\u0438\u043A\u0430" };
+    default:
+      return null;
+  }
+}
+function codexSandboxForPrompt(prompt) {
+  if (/^\/(podcast|video|slide-deck|infographic|find|mock-interview|atomic-note|learn|decompose|resources)\b/.test(prompt.trim())) {
+    return "danger-full-access";
+  }
+  return "workspace-write";
+}
+function findReadyNlmJob(repoRoot) {
+  const jobsDir = path4.join(repoRoot, "vault", "70_jobs");
+  if (!fs4.existsSync(jobsDir)) return null;
+  let names;
+  try {
+    names = fs4.readdirSync(jobsDir).filter((name) => name.endsWith(".md")).sort();
+  } catch {
+    return null;
+  }
+  for (const name of names) {
+    const absolutePath = path4.join(jobsDir, name);
+    const fields = readFrontmatterFields(absolutePath);
+    if (fields.status !== "ready") continue;
+    if (fields.finalized === "true") continue;
+    return {
+      relativePath: path4.join("vault", "70_jobs", name)
+    };
+  }
+  return null;
+}
+function readFrontmatterFields(file) {
+  try {
+    const text = fs4.readFileSync(file, "utf8");
+    const match = text.match(/^---\n([\s\S]*?)\n---\n/);
+    if (!match) return {};
+    const fields = {};
+    for (const line of match[1].split("\n")) {
+      const m = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+      if (!m) continue;
+      fields[m[1]] = stripYamlScalar(m[2]);
+    }
+    return fields;
+  } catch {
+    return {};
+  }
+}
+function stripYamlScalar(value) {
+  const trimmed = value.trim();
+  if (trimmed.startsWith('"') && trimmed.endsWith('"') || trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
 }
 function toolIcon(name) {
   switch (name) {
@@ -1611,20 +2311,20 @@ function shortPath(p) {
 
 // src/repo.ts
 var import_obsidian2 = require("obsidian");
-var fs3 = __toESM(require("node:fs"));
-var path3 = __toESM(require("node:path"));
+var fs5 = __toESM(require("node:fs"));
+var path5 = __toESM(require("node:path"));
 function resolveRepoRoot(vault) {
   const adapter = vault.adapter;
   if (!(adapter instanceof import_obsidian2.FileSystemAdapter)) return null;
   const vaultPath = adapter.getBasePath();
-  const parent = path3.dirname(vaultPath);
+  const parent = path5.dirname(vaultPath);
   if (hasGuideRepo(parent)) return parent;
   if (hasGuideRepo(vaultPath)) return vaultPath;
   return null;
 }
 function hasGuideRepo(dir) {
   try {
-    return fs3.existsSync(path3.join(dir, ".claude", "skills", "interactive", "SKILL.md"));
+    return fs5.existsSync(path5.join(dir, ".claude", "skills", "interactive", "SKILL.md"));
   } catch {
     return false;
   }
@@ -1633,20 +2333,27 @@ function locateClaude(envBin) {
   return locateBinary("claude", envBin, [
     "/opt/homebrew/bin/claude",
     "/usr/local/bin/claude",
-    process.env.HOME ? path3.join(process.env.HOME, ".claude", "local", "claude") : "",
-    process.env.HOME ? path3.join(process.env.HOME, ".npm-global", "bin", "claude") : "",
-    process.env.HOME ? path3.join(process.env.HOME, ".npm", "global", "bin", "claude") : "",
-    process.env.HOME ? path3.join(process.env.HOME, ".volta", "bin", "claude") : ""
+    process.env.HOME ? path5.join(process.env.HOME, ".claude", "local", "claude") : "",
+    process.env.HOME ? path5.join(process.env.HOME, ".npm-global", "bin", "claude") : "",
+    process.env.HOME ? path5.join(process.env.HOME, ".npm", "global", "bin", "claude") : "",
+    process.env.HOME ? path5.join(process.env.HOME, ".volta", "bin", "claude") : ""
   ]);
 }
 function locateCodex(envBin) {
   return locateBinary("codex", envBin, [
     "/opt/homebrew/bin/codex",
     "/usr/local/bin/codex",
-    process.env.HOME ? path3.join(process.env.HOME, ".npm-global", "bin", "codex") : "",
-    process.env.HOME ? path3.join(process.env.HOME, ".npm", "global", "bin", "codex") : "",
-    process.env.HOME ? path3.join(process.env.HOME, ".volta", "bin", "codex") : "",
-    process.env.HOME ? path3.join(process.env.HOME, ".local", "bin", "codex") : ""
+    process.env.HOME ? path5.join(process.env.HOME, ".npm-global", "bin", "codex") : "",
+    process.env.HOME ? path5.join(process.env.HOME, ".npm", "global", "bin", "codex") : "",
+    process.env.HOME ? path5.join(process.env.HOME, ".volta", "bin", "codex") : "",
+    process.env.HOME ? path5.join(process.env.HOME, ".local", "bin", "codex") : ""
+  ]);
+}
+function locateNotebooklm(envBin) {
+  return locateBinary("notebooklm", envBin, [
+    process.env.HOME ? path5.join(process.env.HOME, ".local", "bin", "notebooklm") : "",
+    "/opt/homebrew/bin/notebooklm",
+    "/usr/local/bin/notebooklm"
   ]);
 }
 function locateBinary(name, envBin, candidates) {
@@ -1654,16 +2361,16 @@ function locateBinary(name, envBin, candidates) {
   for (const c of candidates.filter(Boolean)) {
     if (safeStat(c)) return c;
   }
-  const pathDirs = (process.env.PATH || "").split(path3.delimiter);
+  const pathDirs = (process.env.PATH || "").split(path5.delimiter);
   for (const dir of pathDirs) {
-    const full = path3.join(dir, name);
+    const full = path5.join(dir, name);
     if (safeStat(full)) return full;
   }
   return null;
 }
 function safeStat(p) {
   try {
-    const s = fs3.statSync(p);
+    const s = fs5.statSync(p);
     return s.isFile() || s.isSymbolicLink();
   } catch {
     return false;
@@ -1676,13 +2383,17 @@ var DEFAULT_SETTINGS = {
   claudeBinOverride: "",
   codexBinOverride: "",
   codexModel: "",
-  repoRootOverride: ""
+  repoRootOverride: "",
+  notebooklmBinOverride: "",
+  notebooksCache: []
 };
 var GuidePlugin = class extends import_obsidian3.Plugin {
   repoRoot = null;
   claudePath = null;
   codexPath = null;
+  notebooklmPath = null;
   statusBarEl = null;
+  nlmMaintenanceRunning = false;
   async onload() {
     await this.loadSettings();
     this.resolvePaths();
@@ -1708,6 +2419,12 @@ var GuidePlugin = class extends import_obsidian3.Plugin {
     this.renderStatusBar(this.isConfigured() ? "ready" : "missing");
     this.statusBarEl.onclick = () => this.activateView();
     this.addSettingTab(new GuideSettingTab(this.app, this));
+    this.app.workspace.onLayoutReady(() => {
+      void this.runNlmMaintenance("startup");
+    });
+    this.registerInterval(window.setInterval(() => {
+      void this.runNlmMaintenance("interval");
+    }, 6e4));
   }
   onunload() {
   }
@@ -1723,6 +2440,7 @@ var GuidePlugin = class extends import_obsidian3.Plugin {
     this.repoRoot = this.settings.repoRootOverride ? this.settings.repoRootOverride : resolveRepoRoot(this.app.vault);
     this.claudePath = locateClaude(this.settings.claudeBinOverride || void 0);
     this.codexPath = locateCodex(this.settings.codexBinOverride || void 0);
+    this.notebooklmPath = locateNotebooklm(this.settings.notebooklmBinOverride || void 0);
   }
   async activateView() {
     const { workspace } = this.app;
@@ -1752,7 +2470,90 @@ var GuidePlugin = class extends import_obsidian3.Plugin {
     if (this.settings.provider === "codex-cli") return !!this.codexPath;
     return !!this.claudePath;
   }
+  async runNlmMaintenance(reason = "manual") {
+    if (this.nlmMaintenanceRunning || !this.repoRoot) return;
+    const script = path6.join(this.repoRoot, "bin", "nlm-recover.sh");
+    if (!safeExists(script)) return;
+    this.nlmMaintenanceRunning = true;
+    try {
+      const res = (0, import_node_child_process5.spawnSync)(script, [], {
+        cwd: this.repoRoot,
+        encoding: "utf8",
+        env: this.guideProcessEnv()
+      });
+      if (res.status !== 0 && reason === "manual") {
+        new import_obsidian3.Notice(`NLM recover failed: ${(res.stderr || res.stdout || "").split("\n")[0]}`);
+      }
+      if (res.status === 0) {
+        const leaf = this.app.workspace.getLeavesOfType(GUIDE_VIEW_TYPE)[0];
+        let view = leaf?.view instanceof GuideView ? leaf.view : null;
+        if (!view && this.isConfigured() && hasReadyNlmJob(this.repoRoot)) {
+          view = await this.activateView();
+        }
+        if (view) void view.maybeFinalizeReadyNlmJob(reason);
+      }
+    } finally {
+      this.nlmMaintenanceRunning = false;
+    }
+  }
+  guideProcessEnv() {
+    const env = { ...process.env, FORCE_COLOR: "0" };
+    const pathParts = [
+      this.notebooklmPath ? path6.dirname(this.notebooklmPath) : "",
+      "/opt/homebrew/bin",
+      "/usr/local/bin",
+      process.env.HOME ? path6.join(process.env.HOME, ".local", "bin") : "",
+      process.env.PATH || ""
+    ].filter(Boolean);
+    env.PATH = pathParts.join(path6.delimiter);
+    if (this.notebooklmPath) env.NOTEBOOKLM_BIN = this.notebooklmPath;
+    return env;
+  }
 };
+function safeExists(file) {
+  try {
+    return fs6.existsSync(file);
+  } catch {
+    return false;
+  }
+}
+function hasReadyNlmJob(repoRoot) {
+  const jobsDir = path6.join(repoRoot, "vault", "70_jobs");
+  if (!safeExists(jobsDir)) return false;
+  try {
+    for (const name of fs6.readdirSync(jobsDir)) {
+      if (!name.endsWith(".md")) continue;
+      const fields = readFrontmatterFields2(path6.join(jobsDir, name));
+      if (fields.status === "ready" && fields.finalized !== "true") return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+function readFrontmatterFields2(file) {
+  try {
+    const text = fs6.readFileSync(file, "utf8");
+    const match = text.match(/^---\n([\s\S]*?)\n---\n/);
+    if (!match) return {};
+    const fields = {};
+    for (const line of match[1].split("\n")) {
+      const m = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+      if (!m) continue;
+      fields[m[1]] = stripYamlScalar2(m[2]);
+    }
+    return fields;
+  } catch {
+    return {};
+  }
+}
+function stripYamlScalar2(value) {
+  const trimmed = value.trim();
+  if (trimmed.startsWith('"') && trimmed.endsWith('"') || trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
+}
 var GuideSettingTab = class extends import_obsidian3.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
@@ -1787,5 +2588,188 @@ var GuideSettingTab = class extends import_obsidian3.PluginSettingTab {
       text: '\u041A\u043E\u043C\u0430\u043D\u0434\u044B \u043F\u043B\u0430\u0433\u0438\u043D\u0430 \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0432 Cmd+P (\u043F\u043E\u0438\u0441\u043A "Guide:"). Claude Code \u0438 Codex CLI \u0434\u0435\u0440\u0436\u0430\u0442 live-\u0441\u0435\u0441\u0441\u0438\u0438; Stop \u0437\u0430\u0432\u0435\u0440\u0448\u0430\u0435\u0442 \u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u043F\u0440\u043E\u0446\u0435\u0441\u0441.',
       cls: "setting-item-description"
     });
+    this.renderNlmSection(containerEl);
+  }
+  // ---------------------------------------------------------------------------
+  // NotebookLM
+  // ---------------------------------------------------------------------------
+  renderNlmSection(containerEl) {
+    containerEl.createEl("h3", { text: "NotebookLM" });
+    containerEl.createEl("p", {
+      text: "\u041E\u043F\u0446\u0438\u043E\u043D\u0430\u043B\u044C\u043D\u043E. \u0420\u0430\u0441\u0448\u0438\u0440\u044F\u0435\u0442 \u0434\u0432\u0438\u0436\u043E\u043A: \u043F\u043E\u0434\u043A\u0430\u0441\u0442\u044B \u043F\u043E \u0442\u0435\u043C\u0435, grounded chat \u043F\u043E \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0435. NLM \u0443\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u0448\u044C \u0441\u0430\u043C: \u0441\u043E\u0437\u0434\u0430\u0451\u0448\u044C notebook'\u0438 \u0447\u0435\u0440\u0435\u0437 https://notebooklm.google.com, \u0437\u0430\u043B\u0438\u0432\u0430\u0435\u0448\u044C \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A\u0438, \u043C\u0430\u043F\u043F\u0438\u0448\u044C area \u2192 notebook \u0437\u0434\u0435\u0441\u044C.",
+      cls: "setting-item-description"
+    });
+    new import_obsidian3.Setting(containerEl).setName("\u041F\u0443\u0442\u044C \u043A notebooklm CLI").setDesc(`\u0421\u0435\u0439\u0447\u0430\u0441: ${this.plugin.notebooklmPath || "\u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D. \u0423\u0441\u0442\u0430\u043D\u043E\u0432\u0438: brew install pipx && pipx install 'notebooklm-py[browser]'"}`).addText((t) => t.setPlaceholder("~/.local/bin/notebooklm (\u043F\u0443\u0441\u0442\u043E = \u0430\u0432\u0442\u043E\u043E\u043F\u0440\u0435\u0434\u0435\u043B\u0435\u043D\u0438\u0435)").setValue(this.plugin.settings.notebooklmBinOverride).onChange(async (v) => {
+      this.plugin.settings.notebooklmBinOverride = v.trim();
+      await this.plugin.saveSettings();
+    }));
+    const authRowEl = containerEl.createDiv({ cls: "setting-item" });
+    const authInfo = authRowEl.createDiv({ cls: "setting-item-info" });
+    authInfo.createDiv({ cls: "setting-item-name", text: "\u0421\u0442\u0430\u0442\u0443\u0441 \u0430\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u0438" });
+    const authDesc = authInfo.createDiv({ cls: "setting-item-description", text: "\u0421\u0435\u0441\u0441\u0438\u044F \u0445\u0440\u0430\u043D\u0438\u0442\u0441\u044F \u0432 ~/.notebooklm/, \u0436\u0438\u0432\u0451\u0442 \u043D\u0435\u0434\u0435\u043B\u0438." });
+    const authStatusEl = authInfo.createDiv({ cls: "setting-item-description" });
+    authStatusEl.setText("(\u043D\u0435 \u043F\u0440\u043E\u0432\u0435\u0440\u0435\u043D\u043E)");
+    const authControlEl = authRowEl.createDiv({ cls: "setting-item-control" });
+    const checkBtn = authControlEl.createEl("button", { text: "\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C" });
+    const loginBtn = authControlEl.createEl("button", { text: "Login" });
+    loginBtn.style.marginLeft = "6px";
+    checkBtn.onclick = async () => {
+      if (!this.plugin.notebooklmPath) {
+        new import_obsidian3.Notice("notebooklm CLI \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+        return;
+      }
+      authStatusEl.setText("\u041F\u0440\u043E\u0432\u0435\u0440\u044F\u044E\u2026");
+      const result = await nlmAuthCheck(this.plugin.notebooklmPath);
+      if (result.ok) {
+        authStatusEl.setText(`\u2713 Logged in${result.account ? ` (${result.account})` : ""}`);
+      } else {
+        authStatusEl.setText(`\u2717 ${result.error || "\u043D\u0435 \u0437\u0430\u043B\u043E\u0433\u0438\u043D\u0435\u043D"}`);
+      }
+    };
+    loginBtn.onclick = () => {
+      if (!this.plugin.notebooklmPath) {
+        new import_obsidian3.Notice("notebooklm CLI \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+        return;
+      }
+      nlmLoginSpawn(this.plugin.notebooklmPath, "chrome");
+      new import_obsidian3.Notice("\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u044E Chrome \u0434\u043B\u044F \u043B\u043E\u0433\u0438\u043D\u0430. \u041F\u043E\u0441\u043B\u0435 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u0438\u044F \u043D\u0430\u0436\u043C\u0438 \xAB\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C\xBB.");
+    };
+    const refreshRowEl = containerEl.createDiv({ cls: "setting-item" });
+    const refreshInfo = refreshRowEl.createDiv({ cls: "setting-item-info" });
+    refreshInfo.createDiv({ cls: "setting-item-name", text: "\u0421\u043F\u0438\u0441\u043E\u043A notebook'\u043E\u0432" });
+    const refreshDesc = refreshInfo.createDiv({
+      cls: "setting-item-description",
+      text: this.plugin.settings.notebooksCache.length ? `\u041A\u044D\u0448: ${this.plugin.settings.notebooksCache.length} notebook'\u043E\u0432` : "\u041A\u044D\u0448 \u043F\u0443\u0441\u0442. \u0416\u043C\u0438 \xAB\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C\xBB \u0447\u0442\u043E\u0431\u044B \u0432\u044B\u0442\u0430\u0449\u0438\u0442\u044C \u0438\u0437 NLM."
+    });
+    const refreshCtrl = refreshRowEl.createDiv({ cls: "setting-item-control" });
+    const refreshBtn = refreshCtrl.createEl("button", { text: "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C" });
+    refreshBtn.onclick = async () => {
+      if (!this.plugin.notebooklmPath) {
+        new import_obsidian3.Notice("notebooklm CLI \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+        return;
+      }
+      refreshDesc.setText("\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u044E\u2026");
+      const { notebooks, error } = await nlmListNotebooks(this.plugin.notebooklmPath);
+      if (error) {
+        refreshDesc.setText(`\u041E\u0448\u0438\u0431\u043A\u0430: ${error.split("\n")[0]}`);
+        return;
+      }
+      this.plugin.settings.notebooksCache = notebooks;
+      await this.plugin.saveSettings();
+      refreshDesc.setText(`\u041A\u044D\u0448: ${notebooks.length} notebook'\u043E\u0432. \u041F\u0435\u0440\u0435\u0440\u0438\u0441\u043E\u0432\u044B\u0432\u0430\u044E \u0442\u0430\u0431\u043B\u0438\u0446\u0443\u2026`);
+      this.display();
+    };
+    this.renderNlmMappingTable(containerEl);
+    this.renderNlmGlobals(containerEl);
+  }
+  renderNlmMappingTable(containerEl) {
+    const repoRoot = this.plugin.repoRoot;
+    if (!repoRoot) {
+      containerEl.createEl("p", {
+        text: "\u041A\u043E\u0440\u0435\u043D\u044C \u0440\u0435\u043F\u043E \u043D\u0435 \u043E\u043F\u0440\u0435\u0434\u0435\u043B\u0451\u043D \u2014 \u043D\u0435 \u043C\u043E\u0433\u0443 \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0442\u044C areas.md / nlm.md.",
+        cls: "setting-item-description"
+      });
+      return;
+    }
+    let areas = [];
+    let config;
+    try {
+      areas = readAreas(repoRoot);
+      config = readNlmConfig(repoRoot);
+    } catch (e) {
+      containerEl.createEl("p", {
+        text: `\u041D\u0435 \u043C\u043E\u0433\u0443 \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0442\u044C areas.md \u0438\u043B\u0438 nlm.md: ${e}`,
+        cls: "setting-item-description"
+      });
+      return;
+    }
+    if (areas.length === 0) {
+      containerEl.createEl("p", {
+        text: "\u0412 vault/00_\u043F\u0440\u043E\u0444\u0438\u043B\u044C/areas.md \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E \u043E\u0431\u043B\u0430\u0441\u0442\u0435\u0439.",
+        cls: "setting-item-description"
+      });
+      return;
+    }
+    containerEl.createEl("h4", { text: "\u041C\u0430\u043F\u043F\u0438\u043D\u0433 area \u2192 notebook" });
+    const notebooks = this.plugin.settings.notebooksCache;
+    for (const area of areas) {
+      const current = config.notebooks.get(area)?.id || "";
+      const setting = new import_obsidian3.Setting(containerEl).setName(area);
+      setting.addDropdown((d) => {
+        d.addOption("", "\u2014 \u043D\u0435 \u043F\u0440\u0438\u0432\u044F\u0437\u0430\u043D\u043E \u2014");
+        for (const nb of notebooks) {
+          d.addOption(nb.id, `${nb.title} (${nb.id.slice(0, 8)})`);
+        }
+        if (current && !notebooks.some((n) => n.id === current)) {
+          d.addOption(current, `(\u0438\u0437 nlm.md) ${current.slice(0, 8)}`);
+        }
+        d.setValue(current);
+        d.onChange(async (v) => {
+          const cfg = readNlmConfig(repoRoot);
+          const existing = cfg.notebooks.get(area);
+          cfg.notebooks.set(area, { id: v, comment: existing?.comment || "" });
+          try {
+            writeNlmConfig(repoRoot, cfg);
+            new import_obsidian3.Notice(`\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E: ${area} \u2192 ${v || "(\u043D\u0435 \u043F\u0440\u0438\u0432\u044F\u0437\u0430\u043D\u043E)"}`);
+          } catch (e) {
+            new import_obsidian3.Notice(`\u041E\u0448\u0438\u0431\u043A\u0430 \u0437\u0430\u043F\u0438\u0441\u0438 nlm.md: ${e}`);
+          }
+        });
+      });
+    }
+  }
+  renderNlmGlobals(containerEl) {
+    const repoRoot = this.plugin.repoRoot;
+    if (!repoRoot) return;
+    let config;
+    try {
+      config = readNlmConfig(repoRoot);
+    } catch {
+      return;
+    }
+    const update = (key, value) => {
+      const cfg = readNlmConfig(repoRoot);
+      cfg.globals[key] = value;
+      writeNlmConfig(repoRoot, cfg);
+    };
+    const renderDropdown = (key, name, options, fallback) => {
+      new import_obsidian3.Setting(containerEl).setName(name).addDropdown((d) => {
+        for (const o of options) d.addOption(o, o);
+        d.setValue(config.globals[key] || fallback);
+        d.onChange(async (v) => update(key, v));
+      });
+    };
+    const renderText = (key, name, placeholder, desc) => {
+      const s = new import_obsidian3.Setting(containerEl).setName(name);
+      if (desc) s.setDesc(desc);
+      s.addText((t) => {
+        t.setPlaceholder(placeholder);
+        t.setValue(config.globals[key] || "");
+        t.onChange(async (v) => update(key, v.trim()));
+      });
+    };
+    containerEl.createEl("h4", { text: "\u041E\u0431\u0449\u0438\u0435" });
+    renderText("language", "\u042F\u0437\u044B\u043A (default)", "ru / en", "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F \u0432\u0441\u0435\u043C\u0438 \u0430\u0440\u0442\u0435\u0444\u0430\u043A\u0442\u0430\u043C\u0438 \u0435\u0441\u043B\u0438 \u043D\u0435 \u0437\u0430\u0434\u0430\u043D per-type override");
+    renderText("audience", "\u0410\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F", "senior backend engineer", "\u041F\u043E\u0434\u043C\u0435\u0448\u0438\u0432\u0430\u0435\u0442\u0441\u044F \u0432 \u0441\u0442\u0438\u043B\u0435\u0432\u043E\u0439 prompt");
+    containerEl.createEl("h4", { text: "\u041F\u043E\u0434\u043A\u0430\u0441\u0442" });
+    renderDropdown("audio_format", "\u0424\u043E\u0440\u043C\u0430\u0442", ["deep-dive", "brief", "critique", "debate"], "deep-dive");
+    renderDropdown("audio_length", "\u0414\u043B\u0438\u043D\u0430", ["short", "medium", "long"], "short");
+    renderText("audio_language", "\u042F\u0437\u044B\u043A \u043F\u043E\u0434\u043A\u0430\u0441\u0442\u0430", "\u043F\u0443\u0441\u0442\u043E = \u0431\u0435\u0440\u0451\u043C \u043E\u0431\u0449\u0438\u0439");
+    containerEl.createEl("h4", { text: "\u0412\u0438\u0434\u0435\u043E" });
+    renderDropdown("video_format", "\u0424\u043E\u0440\u043C\u0430\u0442", ["explainer", "brief", "cinematic"], "explainer");
+    renderDropdown("video_style", "\u0421\u0442\u0438\u043B\u044C", ["auto", "classic", "whiteboard", "kawaii", "anime", "watercolor", "retro-print", "heritage", "paper-craft", "custom"], "auto");
+    renderText("video_language", "\u042F\u0437\u044B\u043A \u0432\u0438\u0434\u0435\u043E", "\u043F\u0443\u0441\u0442\u043E = \u0431\u0435\u0440\u0451\u043C \u043E\u0431\u0449\u0438\u0439");
+    containerEl.createEl("h4", { text: "\u0421\u043B\u0430\u0439\u0434\u044B" });
+    renderDropdown("slide_format", "\u0424\u043E\u0440\u043C\u0430\u0442", ["detailed", "presenter"], "detailed");
+    renderDropdown("slide_length", "\u0414\u043B\u0438\u043D\u0430", ["short", "default"], "short");
+    renderText("slide_language", "\u042F\u0437\u044B\u043A \u0441\u043B\u0430\u0439\u0434\u043E\u0432", "\u043F\u0443\u0441\u0442\u043E = \u0431\u0435\u0440\u0451\u043C \u043E\u0431\u0449\u0438\u0439");
+    containerEl.createEl("h4", { text: "\u0418\u043D\u0444\u043E\u0433\u0440\u0430\u0444\u0438\u043A\u0430" });
+    renderDropdown("infographic_orientation", "\u041E\u0440\u0438\u0435\u043D\u0442\u0430\u0446\u0438\u044F", ["landscape", "portrait", "square"], "landscape");
+    renderDropdown("infographic_detail", "\u0414\u0435\u0442\u0430\u043B\u0438\u0437\u0430\u0446\u0438\u044F", ["concise", "standard", "detailed"], "standard");
+    renderDropdown("infographic_style", "\u0421\u0442\u0438\u043B\u044C", ["auto", "sketch-note", "professional", "bento-grid", "editorial", "instructional", "bricks", "clay", "anime", "kawaii", "scientific"], "auto");
+    renderText("infographic_language", "\u042F\u0437\u044B\u043A \u0438\u043D\u0444\u043E\u0433\u0440\u0430\u0444\u0438\u043A\u0438", "\u043F\u0443\u0441\u0442\u043E = \u0431\u0435\u0440\u0451\u043C \u043E\u0431\u0449\u0438\u0439");
+    containerEl.createEl("h4", { text: "Mock-interview" });
+    renderText("interview_persona", "Persona (default)", "senior FAANG hiring manager");
+    renderText("interview_language", "\u042F\u0437\u044B\u043A \u0438\u043D\u0442\u0435\u0440\u0432\u044C\u044E", "\u043F\u0443\u0441\u0442\u043E = \u0431\u0435\u0440\u0451\u043C \u043E\u0431\u0449\u0438\u0439");
   }
 };

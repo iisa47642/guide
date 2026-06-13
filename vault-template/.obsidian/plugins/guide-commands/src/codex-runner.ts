@@ -11,6 +11,7 @@ interface SessionOpts {
   repoRoot: string;
   prompt: string;
   model?: string;
+  sandbox?: "workspace-write" | "danger-full-access";
 }
 
 interface PendingRequest {
@@ -146,7 +147,7 @@ export class CodexSession implements GuideSession {
       const threadStart: Record<string, unknown> = {
         cwd: this.opts.repoRoot,
         approvalPolicy: "never",
-        sandbox: "workspace-write",
+        sandbox: this.opts.sandbox ?? "workspace-write",
         ephemeral: true,
         developerInstructions: buildCodexDeveloperInstructions(this.opts.repoRoot),
         experimentalRawEvents: false,

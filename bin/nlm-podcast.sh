@@ -1,28 +1,16 @@
 #!/usr/bin/env bash
 # Генерирует audio overview по теме через NotebookLM.
-# Долгая операция (10-30 минут). Запускать в фоне.
 #
 # Использование:
 #   bin/nlm-podcast.sh "<тема>"
 #
-# Что делает:
-#   1. Резолвит area темы из её frontmatter в vault/10_темы/.
-#   2. Резолвит notebook_id из vault/00_профиль/nlm.md по area.
-#   3. Помечает тему как pending во frontmatter.
-#   4. notebooklm use → generate audio --wait → download.
-#   5. Помечает тему как ready, прописывает audio_path.
-#
-# При любой ошибке пишет status: failed в frontmatter и выходит с кодом 1.
+# Контракт: всё что можно проверить синхронно (тема, nlm.md, notebook_id,
+# дубль-запуск) проверяется в foreground и печатается YAML'ом в stdout.
+# Скрипт сам форкается в фон для долгого вызова NotebookLM, после чего
+# родитель моментально выходит — агент видит stdout и докладывает пользователю.
 
-set -euo pipefail
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-VAULT_DIR="$REPO_ROOT/vault"
-TOPICS_DIR="$VAULT_DIR/10_темы"
-AUDIO_DIR="$VAULT_DIR/.audio"
-NLM_CONFIG="$VAULT_DIR/00_профиль/nlm.md"
-LOG_DIR="$VAULT_DIR/.nlm-logs"
+source "$(dirname "$0")/_nlm_common.sh"
+source "$(dirname "$0")/_journal_common.sh"
 
 if [ $# -lt 1 ] || [ -z "$1" ]; then
     cat >&2 <<EOF
@@ -36,176 +24,158 @@ EOF
 fi
 
 TOPIC="$1"
-TOPIC_FILE="$TOPICS_DIR/$TOPIC.md"
-LOG_FILE="$LOG_DIR/$TOPIC.log"
+TOPIC_FILE="$NLM_TOPICS_DIR/$TOPIC.md"
+LOG_FILE="$NLM_LOG_DIR/$TOPIC.log"
+AUDIO_DIR="$NLM_MEDIA_DIR/аудио"
+AUDIO_REL_BASE="_медиа/аудио"
+mkdir -p "$AUDIO_DIR"
 
-mkdir -p "$AUDIO_DIR" "$LOG_DIR"
-
-# --- Валидация окружения -----------------------------------------------------
+# --- Синхронная валидация (видна агенту через stdout) ---
 
 if [ ! -f "$TOPIC_FILE" ]; then
-    echo "error: topic file not found: $TOPIC_FILE" >&2
+    cat <<EOF
+---
+status: error
+command: nlm-podcast
+topic: "$TOPIC"
+message: "тема не найдена: $TOPIC_FILE. Создай через /atomic-note."
+---
+EOF
     exit 1
 fi
 
-if [ ! -f "$NLM_CONFIG" ]; then
-    echo "error: nlm.md не существует: $NLM_CONFIG. Создай по vault-template/00_профиль/nlm.md" >&2
+nlm_require
+AREA="$(nlm_resolve_topic_area "$TOPIC_FILE")" || {
+    cat <<EOF
+---
+status: error
+command: nlm-podcast
+topic: "$TOPIC"
+message: "area не задана во frontmatter темы. Поправь vault/10_темы/$TOPIC.md."
+---
+EOF
     exit 1
-fi
-
-locate_notebooklm() {
-    if [ -n "${NOTEBOOKLM_BIN:-}" ] && [ -x "$NOTEBOOKLM_BIN" ]; then
-        echo "$NOTEBOOKLM_BIN"; return 0
-    fi
-    if command -v notebooklm >/dev/null 2>&1; then
-        command -v notebooklm; return 0
-    fi
-    for c in "$HOME/.local/bin/notebooklm" "/opt/homebrew/bin/notebooklm" "/usr/local/bin/notebooklm"; do
-        if [ -x "$c" ]; then echo "$c"; return 0; fi
-    done
-    return 1
 }
-
-NOTEBOOKLM="$(locate_notebooklm || true)"
-if [ -z "$NOTEBOOKLM" ]; then
-    echo "error: notebooklm CLI не найден. Установи: brew install pipx && pipx install notebooklm-py && notebooklm login" >&2
-    exit 127
-fi
-
-# --- Парсинг frontmatter темы ------------------------------------------------
-
-extract_yaml_field() {
-    local file="$1"
-    local field="$2"
-    awk -v f="$field" '
-        BEGIN { in_fm = 0 }
-        /^---$/ { in_fm = (in_fm == 0 ? 1 : 2); if (in_fm == 2) exit; next }
-        in_fm == 1 && $1 == f":" { sub(/^[^:]*:[[:space:]]*/, ""); gsub(/^["'\'']|["'\'']$/, ""); print; exit }
-    ' "$file"
-}
-
-AREA="$(extract_yaml_field "$TOPIC_FILE" "area")"
-if [ -z "$AREA" ]; then
-    echo "error: area not set in frontmatter of $TOPIC_FILE" >&2
-    exit 1
-fi
-
-# --- Резолв notebook_id из nlm.md --------------------------------------------
-
-# Формат строки в таблице nlm.md: `| `kafka` | abc123 | заметка |`
-NOTEBOOK_ID="$(awk -v area="$AREA" '
-    /^\|/ {
-        line = $0
-        gsub(/`/, "", line)
-        n = split(line, cols, "|")
-        if (n < 3) next
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", cols[2])
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", cols[3])
-        if (cols[2] == area && cols[3] != "" && cols[3] !~ /^-+$/) {
-            print cols[3]
-            exit
-        }
-    }
-' "$NLM_CONFIG")"
-
+NOTEBOOK_ID="$(nlm_get_notebook_id "$AREA")"
 if [ -z "$NOTEBOOK_ID" ]; then
-    echo "error: для area=$AREA не задан notebook_id в $NLM_CONFIG. Создай notebook в NLM, скопируй ID и пропиши в таблицу." >&2
+    cat <<EOF
+---
+status: error
+command: nlm-podcast
+topic: "$TOPIC"
+area: $AREA
+message: "для area=$AREA не задан notebook_id. Создай notebook в NotebookLM, скопируй id из URL, впиши в vault/00_профиль/nlm.md."
+---
+EOF
     exit 1
 fi
 
-# --- Чтение глобальных дефолтов ---------------------------------------------
+EXISTING_STATUS="$(nlm_extract_yaml_field "$TOPIC_FILE" "nlm_audio_status")"
+if [ "$EXISTING_STATUS" = "pending" ]; then
+    cat <<EOF
+---
+status: already_running
+command: nlm-podcast
+topic: "$TOPIC"
+message: "Подкаст по [[$TOPIC]] уже генерируется. Если процесс умер — удали nlm_audio_status: pending из frontmatter и попробуй снова."
+log: "$LOG_FILE"
+---
+EOF
+    exit 0
+fi
 
-read_global() {
-    local key="$1"
-    awk -v k="$key" '
-        /^```yaml$/ { in_block = 1; next }
-        /^```$/ && in_block { in_block = 0 }
-        in_block && $1 == k":" { sub(/^[^:]*:[[:space:]]*/, ""); print; exit }
-    ' "$NLM_CONFIG"
-}
-
-AUDIO_FORMAT="$(read_global "audio_format")"
-AUDIO_LENGTH="$(read_global "audio_length")"
-AUDIO_LANGUAGE="$(read_global "audio_language")"
+AUDIO_FORMAT="$(nlm_get_global audio_format)"
+AUDIO_LENGTH="$(nlm_get_global audio_length)"
 AUDIO_FORMAT="${AUDIO_FORMAT:-deep-dive}"
 AUDIO_LENGTH="${AUDIO_LENGTH:-short}"
-AUDIO_LANGUAGE="${AUDIO_LANGUAGE:-ru}"
+AUDIO_LANGUAGE="$(nlm_get_global audio_language)"
+[ -z "$AUDIO_LANGUAGE" ] && AUDIO_LANGUAGE="$(nlm_get_global language)"
 
-# --- Хелпер: апдейт поля frontmatter темы -----------------------------------
+STYLE_SUFFIX="$(nlm_build_style_suffix audio)"
+STYLE_PROMPT="Сделай разбор темы \"$TOPIC\" по уровням L1-L4 если есть в источниках, с упором на edge-cases и trade-offs на L3.${STYLE_SUFFIX}"
+JOB_FILE="$(nlm_create_job "audio" "$TOPIC" "$AREA" "$NOTEBOOK_ID" "$STYLE_PROMPT" "$LOG_FILE")"
 
-set_frontmatter_field() {
-    local file="$1"
-    local field="$2"
-    local value="$3"
-    python3 - "$file" "$field" "$value" <<'PYEOF'
-import sys, re
-path, field, value = sys.argv[1], sys.argv[2], sys.argv[3]
-with open(path, encoding="utf-8") as f:
-    text = f.read()
-m = re.match(r"^---\n(.*?)\n---\n", text, re.DOTALL)
-if not m:
-    sys.exit("no frontmatter in " + path)
-body = m.group(1)
-lines = body.split("\n")
-key_re = re.compile(rf"^{re.escape(field)}:\s*")
-replaced = False
-for i, line in enumerate(lines):
-    if key_re.match(line):
-        lines[i] = f"{field}: {value}"
-        replaced = True
-        break
-if not replaced:
-    lines.append(f"{field}: {value}")
-new_body = "\n".join(lines)
-text = text.replace(m.group(0), f"---\n{new_body}\n---\n", 1)
-with open(path, "w", encoding="utf-8") as f:
-    f.write(text)
-PYEOF
-}
-
-# --- Помечаем pending --------------------------------------------------------
-
-set_frontmatter_field "$TOPIC_FILE" "nlm_audio_status" "pending"
-set_frontmatter_field "$TOPIC_FILE" "nlm_audio_started_at" "$(date +%Y-%m-%d)"
-
-# --- Запуск NLM --------------------------------------------------------------
+nlm_set_frontmatter_field "$TOPIC_FILE" "nlm_audio_status" "pending"
+nlm_set_frontmatter_field "$TOPIC_FILE" "nlm_audio_started_at" "$(date +%Y-%m-%d)"
+nlm_set_frontmatter_field "$TOPIC_FILE" "nlm_audio_job" "${JOB_FILE#$NLM_REPO_ROOT/}"
 
 OUTPUT_PATH="$AUDIO_DIR/$TOPIC.mp3"
-STYLE_PROMPT="Сделай разбор темы \"$TOPIC\" по уровням L1-L4 если есть в источниках, с упором на edge-cases и trade-offs на L3. Целевая аудитория: senior backend engineer. Язык: $AUDIO_LANGUAGE."
+REL_PATH="$AUDIO_REL_BASE/$TOPIC.mp3"
+JOB_REL="${JOB_FILE#$NLM_REPO_ROOT/}"
+LOG_REL="${LOG_FILE#$NLM_REPO_ROOT/}"
+LOG_START_LINE=0
+[ -f "$LOG_FILE" ] && LOG_START_LINE="$(wc -l < "$LOG_FILE" | tr -d ' ')"
 
-{
-    echo "=== $(date) start nlm-podcast: $TOPIC ==="
-    echo "area=$AREA notebook=$NOTEBOOK_ID format=$AUDIO_FORMAT length=$AUDIO_LENGTH"
-
-    "$NOTEBOOKLM" use "$NOTEBOOK_ID"
-    "$NOTEBOOKLM" generate audio "$STYLE_PROMPT" \
-        --format "$AUDIO_FORMAT" \
-        --length "$AUDIO_LENGTH" \
-        --language "$AUDIO_LANGUAGE" \
-        --wait
-    "$NOTEBOOKLM" download audio "$OUTPUT_PATH"
-
-    echo "=== $(date) done ==="
-} >>"$LOG_FILE" 2>&1 || {
-    set_frontmatter_field "$TOPIC_FILE" "nlm_audio_status" "failed"
-    echo "error: NLM call failed. See $LOG_FILE" >&2
-    exit 1
-}
-
-# --- Помечаем ready ----------------------------------------------------------
-
-REL_PATH=".audio/$TOPIC.mp3"
-set_frontmatter_field "$TOPIC_FILE" "nlm_audio_status" "ready"
-set_frontmatter_field "$TOPIC_FILE" "nlm_audio_path" "$REL_PATH"
-set_frontmatter_field "$TOPIC_FILE" "nlm_audio_generated_at" "$(date +%Y-%m-%d)"
-set_frontmatter_field "$TOPIC_FILE" "nlm_audio_listened" "false"
-
+# Stdout агенту: всё что можно проверить — проверено, долгое поехало в фон.
 cat <<EOF
 ---
 status: ok
 command: nlm-podcast
 topic: "$TOPIC"
-audio_path: "$REL_PATH"
-log: "$LOG_FILE"
+area: $AREA
+state: queued
+job: "$JOB_REL"
+expected_path: "$REL_PATH"
+log: "$LOG_REL"
+message: "Подкаст по [[$TOPIC]] запущен в фоне (10-30 мин). Готовность — по nlm_audio_status во frontmatter."
 ---
 EOF
+
+# --- Фоновая часть: детачимся и крутим долгий вызов NLM ---
+(
+    trap '' HUP
+    exec </dev/null >>"$LOG_FILE" 2>&1
+    set +e
+
+    echo "=== $(date) start nlm-podcast: $TOPIC ==="
+    echo "area=$AREA notebook=$NOTEBOOK_ID format=$AUDIO_FORMAT length=$AUDIO_LENGTH lang=${AUDIO_LANGUAGE:-default}"
+    echo "prompt: $STYLE_PROMPT"
+
+    "$NOTEBOOKLM" use "$NOTEBOOK_ID"
+    rc=$?
+    if [ $rc -eq 0 ]; then
+        GEN_ARGS=(generate audio "$STYLE_PROMPT" --format "$AUDIO_FORMAT" --length "$AUDIO_LENGTH" --wait)
+        [ -n "$AUDIO_LANGUAGE" ] && GEN_ARGS+=(--language "$AUDIO_LANGUAGE")
+        "$NOTEBOOKLM" "${GEN_ARGS[@]}"
+        rc=$?
+    fi
+    if [ $rc -eq 0 ]; then
+        "$NOTEBOOKLM" download audio "$OUTPUT_PATH"
+        rc=$?
+    fi
+
+    if [ $rc -ne 0 ] || nlm_log_segment_has_error "$LOG_FILE" "$LOG_START_LINE" || [ ! -s "$OUTPUT_PATH" ]; then
+        nlm_set_frontmatter_field "$TOPIC_FILE" "nlm_audio_status" "failed"
+        nlm_mark_job_failed "$JOB_FILE" "NLM audio generation failed or media file was not downloaded. See log: $LOG_FILE"
+        echo "=== $(date) FAILED ==="
+        exit 1
+    fi
+
+    NLM_TITLE="$(grep -E "^Artifact:" "$LOG_FILE" 2>/dev/null | tail -1 | sed -E 's/^Artifact:[[:space:]]*//; s/[[:space:]]*\(only artifact\)[[:space:]]*$//')"
+    NLM_TITLE="${NLM_TITLE:-$TOPIC}"
+
+    nlm_set_frontmatter_field "$TOPIC_FILE" "nlm_audio_status" "ready"
+    nlm_set_frontmatter_field "$TOPIC_FILE" "nlm_audio_path" "$REL_PATH"
+    nlm_set_frontmatter_field "$TOPIC_FILE" "nlm_audio_generated_at" "$(date +%Y-%m-%d)"
+    nlm_set_frontmatter_field "$TOPIC_FILE" "nlm_audio_listened" "false"
+    nlm_mark_job_ready "$JOB_FILE" "$REL_PATH" "$NLM_TITLE"
+
+    TODAY="$(date +%Y-%m-%d)"
+    SECTION_BODY="- Сгенерировано: $TODAY
+- Заголовок NLM: $NLM_TITLE
+- Прослушано: ☐
+
+![[$REL_PATH]]"
+    nlm_replace_section "$TOPIC_FILE" "Аудио (NLM)" "$SECTION_BODY"
+
+    journal_append_event "podcast" "$TOPIC" "сгенерирован: $NLM_TITLE"
+    echo "=== $(date) done ==="
+) &
+WORKER_PID=$!
+disown 2>/dev/null || true
+
+# Обновляем worker_pid в job-файле на реальный PID forkнутого subshell'а.
+# Без этого nlm-recover видит мёртвый PID родителя и ложно метит job failed.
+nlm_set_frontmatter_field "$JOB_FILE" "worker_pid" "$WORKER_PID"
+
+exit 0

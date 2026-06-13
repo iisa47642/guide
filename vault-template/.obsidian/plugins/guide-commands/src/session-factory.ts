@@ -10,6 +10,7 @@ export function createGuideSession(opts: GuideSessionOptions): GuideSession {
       repoRoot: opts.repoRoot,
       prompt: opts.prompt,
       model: opts.codexModel,
+      sandbox: opts.codexSandbox,
     });
   }
 

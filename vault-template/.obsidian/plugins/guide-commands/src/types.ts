@@ -21,6 +21,7 @@ export interface GuideSessionOptions {
   claudePath?: string | null;
   codexPath?: string | null;
   codexModel?: string;
+  codexSandbox?: "workspace-write" | "danger-full-access";
 }
 
 export interface GuideSession {
@@ -43,6 +44,8 @@ export interface GuideResult {
   message?: string;
 }
 
+export type GuideCommandGroup = "daily" | "knowledge" | "media" | "system";
+
 // Зарегистрированная команда плагина. Логика берётся из interactive skill в claude;
 // плагин только формирует начальный prompt и метаданные для UI.
 export interface GuideCommand {
@@ -53,6 +56,7 @@ export interface GuideCommand {
   needsActiveFile?: boolean;
   buildPrompt: (ctx: CommandContext) => string | null;
   description?: string;
+  group?: GuideCommandGroup;
 }
 
 export interface CommandContext {

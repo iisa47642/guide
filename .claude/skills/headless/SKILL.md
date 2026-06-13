@@ -36,7 +36,7 @@ description: Режим работы движка через `claude --print` б
 ```yaml
 ---
 status: ok | error | needs_confirm
-command: quiz | grade | learn | review | atomic | reset | project | add-area
+command: quiz | grade | learn | review | atomic | reset | project | add-area | log | today
 created:
   - vault/40_тесты/2026-06-12-бинпоиск.md
   - vault/40_тесты/решения/бинпоиск.kt
@@ -111,6 +111,18 @@ message: "Тест готов: [[2026-06-12-бинпоиск]] (3 вопроса
 - Все параметры обязательны. Если чего-то нет → error со списком отсутствующих.
 - Дубликат имени или цвета → error.
 - Записывает в `vault/00_профиль/areas.md` через Edit.
+
+### `/log <text>`
+
+- Текст обязателен. Если пусто → error.
+- Извлеки первую `[[wiki-link]]` как тему, если есть.
+- Допиши событие через `journal_append_event "log"`.
+
+### `/today`
+
+- Не спрашивай уточнений.
+- Собери brief по правилам `.claude/skills/today/SKILL.md`.
+- В stdout верни YAML, где `message` коротко резюмирует приоритет дня, а детали можно положить в `next_action`.
 
 ## Чего не делать
 

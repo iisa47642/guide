@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Grounded chat: спрашивает NLM по корпусу источников area-notebook'а.
+# Использование:
+#   bin/nlm-find.sh "<area>" "<вопрос>"
+
+source "$(dirname "$0")/_nlm_common.sh"
+
+if [ $# -lt 2 ] || [ -z "$1" ] || [ -z "$2" ]; then
+    cat >&2 <<EOF
+---
+status: error
+command: nlm-find
+message: "укажи area и вопрос: bin/nlm-find.sh \"<area>\" \"<вопрос>\""
+---
+EOF
+    exit 2
+fi
+
+AREA="$1"
+QUERY="$2"
+LOG_FILE="$NLM_LOG_DIR/find-$(date +%s).log"
+
+nlm_require
+NOTEBOOK_ID="$(nlm_get_notebook_id "$AREA")"
+if [ -z "$NOTEBOOK_ID" ]; then
+    echo "error: notebook_id не задан для area=$AREA" >&2
+    exit 1
+fi
+
+RAW_JSON="$("$NOTEBOOKLM" ask --json --new --yes -n "$NOTEBOOK_ID" "$QUERY" 2>>"$LOG_FILE")" || {
+    echo "error: notebooklm ask failed. See $LOG_FILE" >&2
+    exit 1
+}
+
+source "$(dirname "$0")/_journal_common.sh"
+journal_append_event "find" "-" "запрос: $(printf "%s" "$QUERY" | head -c 100)"
+
+python3 - <<PYEOF
+import sys, json
+raw = '''$RAW_JSON'''
+try:
+    data = json.loads(raw)
+except Exception as e:
+    print(f"error: parse failed: {e}", file=sys.stderr)
+    sys.exit(1)
+
+answer = data.get("answer", "").strip()
+refs = data.get("references", [])
+
+print("### Ответ")
+print(answer)
+print()
+if refs:
+    print("### Источники")
+    for r in refs:
+        n = r.get("citation_number")
+        cited = (r.get("cited_text") or "").strip()
+        cited_one_line = " ".join(cited.split())
+        if len(cited_one_line) > 280:
+            cited_one_line = cited_one_line[:277] + "…"
+        print(f"[{n}] {cited_one_line}")
+PYEOF
