@@ -1,0 +1,127 @@
+import { GuideCommand } from "./types";
+
+// Восемь команд плагина. Каждая собирает начальный prompt для выбранного агента.
+// Логика и валидация — внутри agent runtime (skill interactive + skills команд).
+// Плагин только подсказывает что хочет пользователь.
+
+export const GUIDE_COMMANDS: GuideCommand[] = [
+  {
+    id: "guide-quiz",
+    name: "Guide: Quiz current note",
+    slashCommand: "/quiz",
+    icon: "circle-help",
+    needsActiveFile: false,
+    description: "Сгенерировать тест по активной заметке темы (или спросить какую)",
+    buildPrompt: ({ activeFileBasename, activeFilePath }) => {
+      if (isTopicFile(activeFilePath) && activeFileBasename) return `/quiz [[${activeFileBasename}]]`;
+      return `/quiz`;
+    },
+  },
+  {
+    id: "guide-grade",
+    name: "Guide: Grade pending test",
+    slashCommand: "/grade",
+    icon: "check-circle",
+    needsActiveFile: false,
+    description: "Оценить решённый тест (активный или самый старый pending)",
+    buildPrompt: ({ activeFileBasename, activeFilePath }) => {
+      // Если активный файл из 40_тесты/, оцениваем его. Иначе — без аргумента
+      // (claude найдёт самый старый pending).
+      const inTests = activeFilePath?.includes("40_тесты") || activeFilePath?.includes("40_tests");
+      if (inTests && activeFileBasename) return `/grade [[${activeFileBasename}]]`;
+      return `/grade`;
+    },
+  },
+  {
+    id: "guide-learn",
+    name: "Guide: Learn area...",
+    slashCommand: "/learn",
+    icon: "book-open",
+    needsActiveFile: false,
+    description: "Построить маршрут по области (спросит какую и target_level)",
+    buildPrompt: ({ extraArgs }) => {
+      const area = extraArgs?.area?.trim();
+      const targetLevel = extraArgs?.target_level?.trim();
+      const parts = area ? [`/learn [[${area}]]`] : ["/learn"];
+      if (targetLevel) parts.push(`target_level=${argValue(targetLevel.replace(/^L/i, ""))}`);
+      return parts.join(" ");
+    },
+  },
+  {
+    id: "guide-review",
+    name: "Guide: Review current note",
+    slashCommand: "/review",
+    icon: "repeat",
+    needsActiveFile: true,
+    description: "Self-check проверка темы (диалог: вопрос → ответ → confidence)",
+    buildPrompt: ({ activeFileBasename, activeFilePath }) => {
+      if (!activeFileBasename) return null;
+      if (!isTopicFile(activeFilePath)) return null;
+      return `/review [[${activeFileBasename}]]`;
+    },
+  },
+  {
+    id: "guide-atomic",
+    name: "Guide: New atomic note",
+    slashCommand: "/atomic-note",
+    icon: "file-plus",
+    needsActiveFile: false,
+    description: "Создать атомарную заметку темы (спросит имя если не передано)",
+    buildPrompt: ({ activeFileBasename, activeFilePath, extraArgs }) => {
+      const name = extraArgs?.name || (isTopicFile(activeFilePath) ? activeFileBasename : undefined);
+      if (name) return `/atomic-note ${name}`;
+      return `/atomic-note`;
+    },
+  },
+  {
+    id: "guide-project",
+    name: "Guide: Suggest project",
+    slashCommand: "/project",
+    icon: "rocket",
+    needsActiveFile: false,
+    description: "Мини-проект под темы с подтверждённым прогрессом",
+    buildPrompt: () => `/project`,
+  },
+  {
+    id: "guide-reset",
+    name: "Guide: Reset progress...",
+    slashCommand: "/reset",
+    icon: "trash-2",
+    needsActiveFile: false,
+    description: "Сбросить прогресс (с подтверждением, бэкап в .backups/)",
+    buildPrompt: ({ extraArgs }) => {
+      if (extraArgs?.area) return `/reset [[${extraArgs.area}]]`;
+      return `/reset`;
+    },
+  },
+  {
+    id: "guide-add-area",
+    name: "Guide: Add area",
+    slashCommand: "/add-area",
+    icon: "plus-square",
+    needsActiveFile: false,
+    description: "Добавить новую область знаний",
+    buildPrompt: ({ extraArgs }) => {
+      const parts = ["/add-area"];
+      if (extraArgs?.name) parts.push(`name=${argValue(extraArgs.name)}`);
+      if (extraArgs?.color) parts.push(`color=${argValue(extraArgs.color)}`);
+      if (extraArgs?.language) parts.push(`language=${argValue(extraArgs.language)}`);
+      if (extraArgs?.target_level) parts.push(`target_level=${argValue(extraArgs.target_level)}`);
+      if (extraArgs?.description) parts.push(`description=${argValue(extraArgs.description)}`);
+      return parts.join(" ");
+    },
+  },
+];
+
+export function commandById(id: string): GuideCommand | undefined {
+  return GUIDE_COMMANDS.find((c) => c.id === id);
+}
+
+function argValue(value: string): string {
+  if (/^[A-Za-z0-9а-яА-ЯёЁ_.#-]+$/.test(value)) return value;
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+function isTopicFile(path?: string): boolean {
+  return Boolean(path?.includes("10_темы/") || path?.includes("10_topics/"));
+}

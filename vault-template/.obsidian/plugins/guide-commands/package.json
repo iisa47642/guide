@@ -1,0 +1,16 @@
+{
+  "name": "guide-commands",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "dev": "node esbuild.config.mjs --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "esbuild": "^0.23.0",
+    "obsidian": "latest",
+    "typescript": "^5.4.0"
+  }
+}

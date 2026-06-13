@@ -1,0 +1,9 @@
+{
+  "id": "guide-commands",
+  "name": "Guide",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Запускай /quiz, /grade, /learn и другие команды движка guide прямо из Obsidian через Claude Code или OpenAI Codex CLI.",
+  "author": "guide",
+  "isDesktopOnly": true
+}

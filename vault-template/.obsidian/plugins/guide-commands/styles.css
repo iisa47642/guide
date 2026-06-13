@@ -1,0 +1,355 @@
+/* Guide plugin styles. Используют Obsidian CSS-переменные — корректно работают
+   в светлой и тёмной теме, в кастомных темах сохраняют согласованность. */
+
+.guide-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+  background:
+    radial-gradient(circle at top left, var(--background-modifier-hover), transparent 32%),
+    var(--background-primary);
+}
+
+/* --- Шапка с состоянием --- */
+.guide-view .guide-header {
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  background: linear-gradient(180deg, var(--background-primary), var(--background-secondary));
+}
+
+.guide-view .guide-header-title {
+  font-weight: 600;
+  color: var(--text-normal);
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guide-view .guide-header-status {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.guide-view .guide-header-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--interactive-accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: guide-spin 0.9s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes guide-spin {
+  to { transform: rotate(360deg); }
+}
+
+.guide-view .guide-header-stop {
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.guide-view .guide-header-stop:hover {
+  color: var(--text-error);
+  border-color: var(--text-error);
+}
+
+/* --- Текущее действие --- */
+.guide-view .guide-action {
+  padding: 8px 14px;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+  background: var(--background-secondary);
+  border-bottom: 1px solid var(--background-modifier-border);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.guide-view .guide-action-icon {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+.guide-view .guide-action-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- История сообщений --- */
+.guide-view .guide-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guide-view .guide-msg {
+  border-radius: 14px;
+  padding: 11px 13px;
+  line-height: 1.45;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
+}
+
+.guide-view .guide-msg-user {
+  background: var(--background-modifier-hover);
+  align-self: flex-end;
+  max-width: 86%;
+  border: 1px solid var(--background-modifier-border);
+}
+
+.guide-view .guide-msg-assistant {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.guide-view .guide-msg-system {
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  padding: 4px 0;
+  text-align: center;
+}
+
+.guide-view .guide-msg-result-ok {
+  background: rgba(80, 200, 120, 0.08);
+  border: 1px solid rgba(80, 200, 120, 0.3);
+}
+.guide-view .guide-msg-result-error {
+  background: rgba(255, 100, 100, 0.08);
+  border: 1px solid rgba(255, 100, 100, 0.3);
+}
+.guide-view .guide-msg-result-cancelled {
+  background: rgba(180, 180, 180, 0.08);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.guide-view .guide-msg-header {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.guide-view .guide-msg-result-ok .guide-msg-header { color: rgb(80, 180, 110); }
+.guide-view .guide-msg-result-error .guide-msg-header { color: rgb(220, 100, 100); }
+
+.guide-view .guide-msg-body {
+  font-size: 13px;
+}
+
+/* --- Подсказки выбора (options) --- */
+.guide-view .guide-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.guide-view .guide-option-btn {
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-normal);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 80ms, background 80ms, transform 80ms;
+}
+.guide-view .guide-option-btn:hover {
+  border-color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+  transform: translateY(-1px);
+}
+
+/* --- Результат: списки created/updated/etc --- */
+.guide-view .guide-result-section {
+  margin-top: 8px;
+}
+.guide-view .guide-result-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 3px;
+}
+.guide-view .guide-result-link {
+  display: block;
+  font-family: var(--font-monospace);
+  font-size: 11px;
+  color: var(--text-accent);
+  cursor: pointer;
+  padding: 1px 0;
+}
+.guide-view .guide-result-link:hover {
+  text-decoration: underline;
+}
+
+.guide-view .guide-result-next {
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: var(--background-primary);
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-left: 2px solid var(--interactive-accent);
+}
+
+/* --- Поле ввода --- */
+.guide-view .guide-input-area {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--background-modifier-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--background-primary);
+}
+.guide-view .guide-input-area.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.guide-view .guide-input {
+  width: 100%;
+  resize: none;
+  min-height: 32px;
+  max-height: 100px;
+  padding: 8px 10px;
+  font-size: 13px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-text);
+}
+.guide-view .guide-input:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+.guide-view .guide-input-hint {
+  font-size: 10px;
+  color: var(--text-faint);
+  text-align: right;
+}
+
+/* --- Команд-палитра внутри view (плавающая) --- */
+.guide-view .guide-cmd-bar {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+  gap: 8px;
+  background:
+    linear-gradient(135deg, var(--background-modifier-hover), transparent 45%),
+    var(--background-secondary);
+}
+.guide-view .guide-cmd-btn {
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-normal);
+  min-height: 42px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: flex-start;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  transition: border-color 80ms, background 80ms, transform 80ms;
+}
+.guide-view .guide-cmd-btn:hover {
+  border-color: var(--interactive-accent);
+  background: var(--background-primary);
+  transform: translateY(-1px);
+}
+.guide-view .guide-cmd-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.guide-view .guide-cmd-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.guide-view .guide-cmd-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* --- Пустое состояние --- */
+.guide-view .guide-empty {
+  margin: auto;
+  width: min(92%, 360px);
+  padding: 24px 18px;
+  text-align: left;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 18px;
+  background: var(--background-secondary);
+}
+.guide-view .guide-empty-title {
+  color: var(--text-normal);
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.guide-view .guide-empty-text + .guide-empty-text {
+  margin-top: 8px;
+}
+.guide-view .guide-empty kbd {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-size: 10px;
+}
+
+/* --- Status bar --- */
+.guide-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.guide-statusbar-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.guide-statusbar-dot.active {
+  background: var(--interactive-accent);
+  animation: guide-pulse 1.4s ease-in-out infinite;
+}
+.guide-statusbar-dot.ok { background: rgb(80, 180, 110); }
+.guide-statusbar-dot.error { background: rgb(220, 100, 100); }
+
+@keyframes guide-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}

@@ -3,9 +3,12 @@
 !/vault/.gitkeep
 
 # obsidian рабочее состояние
-.obsidian/
+/.obsidian/
 .obsidian-workspace
 .trash/
+
+# зависимости
+node_modules/
 
 # системное
 .DS_Store
