@@ -195,6 +195,8 @@ Skill `headless` запрещает интерактив (`AskUserQuestion` и �
 | Guide: Suggest project | Мини-проект под подтверждённый прогресс |
 | Guide: Reset progress... | Сбросить (с подтверждением) |
 | Guide: Add area | Новая область знаний, плагин спросит name/color/target_level |
+| Guide: Decompose task... | Раскладывает рабочую задачу на граф тем, спросит описание |
+| Guide: Podcast for topic | Audio overview по теме через NotebookLM (фоном) |
 
 Назначь горячие клавиши в Settings → Hotkeys → поиск `Guide:`.
 
@@ -231,6 +233,7 @@ npm run dev   # watch-режим
 | `/project` | Мини-проект под темы с подтверждённым прогрессом |
 | `/reset [[area]]` или `/reset` | Обнуляет прогресс с бэкапом в `vault/.backups/` |
 | `/add-area name=X color=Y language=Z target_level=N` | Добавляет новую область в `areas.md` |
+| `/podcast [[тема]]` | Audio overview через NotebookLM (фоном, 10-30 мин). Требует настроенный `nlm.md` |
 
 ## Модель прогресса
 
@@ -271,6 +274,51 @@ npm run dev   # watch-режим
   → если confidence<5: повтор на этом уровне
   → пробелы → новые заглушки в графе
 ```
+
+## NotebookLM (опционально)
+
+Расширяет движок: audio overview по теме, grounded chat по твоей библиотеке, mock-interview (на дальнейших фазах). Работает через unofficial Python SDK `notebooklm-py`. **Опционально** — без него остальные скиллы работают как раньше, NLM-скиллы выводят понятную ошибку и не падают.
+
+### Установка
+
+```bash
+pipx install notebooklm-py
+notebooklm login        # один раз, открывает браузер для Google sign-in
+notebooklm auth check   # убедиться что сессия активна
+```
+
+Сессия живёт неделями в `~/.notebooklm/`. Не коммить.
+
+### Загрузка источников
+
+NLM управляешь ты сам через UI [notebooklm.google.com](https://notebooklm.google.com):
+1. Создай по notebook'у на каждую интересную область (например «kafka», «distributed-systems», «system-design»).
+2. Залей туда книги (PDF/EPUB конвертить в PDF), статьи (URL), доклады (YouTube).
+3. Скопируй ID каждого notebook'а из URL вида `notebooklm.google.com/notebook/<ID>` и впиши в таблицу в `vault/00_профиль/nlm.md`.
+
+Альтернатива через CLI: `notebooklm create "kafka"`, `notebooklm source add ./book.pdf`. Но руками через UI обычно быстрее на старте.
+
+### Лимиты NLM
+
+- ~50 запросов в день на аккаунт.
+- До 50 источников на notebook.
+- Audio/video генерация 10-30 минут (async с `--wait`).
+
+### NLM-команды
+
+| Команда | Что делает |
+|---|---|
+| `/podcast [[тема]]` | Запускает audio overview по теме в фоне. `bin/nlm-podcast.sh` обновляет фронтматтер при готовности |
+
+Phase 2-3 (find / mock-interview / debrief) — позже.
+
+### Артефакты
+
+- `vault/.audio/<тема>.mp3` — сгенерированные подкасты
+- `vault/.nlm-logs/<тема>.log` — логи запусков
+- Поля во фронтматтере темы: `nlm_audio_status`, `nlm_audio_path`, `nlm_audio_generated_at`, `nlm_audio_listened`
+
+Папки `.audio/`, `.nlm-logs/` должны быть в gitignore vault'а.
 
 ## Кастомизация
 

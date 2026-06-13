@@ -39,6 +39,7 @@
 - **project** в `.claude/skills/project/SKILL.md`. Мини-проект под темы с подтверждённым прогрессом.
 - **reset** в `.claude/skills/reset/SKILL.md`. Обнуление прогресса с бэкапом. Деструктивно. По команде `/reset` или `/reset [[area]]`.
 - **add-area** в `.claude/skills/add-area/SKILL.md`. Добавление новой области в `areas.md`. По команде `/add-area name=X color=Y language=Z target_level=N`.
+- **podcast** в `.claude/skills/podcast/SKILL.md`. Audio overview по теме через NotebookLM (фоном, 10-30 мин). Требует `vault/00_профиль/nlm.md` с notebook_id для области темы. По команде `/podcast [[X]]`.
 - **headless** в `.claude/skills/headless/SKILL.md`. Режим для `claude --print` через bin/-скрипты (Shell Commands fallback). Не зови напрямую — активируется bin/_common.sh.
 - **interactive** в `.claude/skills/interactive/SKILL.md`. Режим для Obsidian-плагина guide-commands. Stream-json + SendUserMessage. Активируется плагином автоматически.
 - **obsidian:*** в `.claude/skills/obsidian/`. Скопированы из marketplace (defuddle, json-canvas, obsidian-bases, obsidian-cli, obsidian-markdown). Используются при разработке плагина и операциях над vault через obsidian CLI.
@@ -76,6 +77,7 @@
 |---|---|
 | `vault/00_профиль/profile.md` | Профиль пользователя (один файл) |
 | `vault/00_профиль/areas.md` | Список областей знаний пользователя + соответствие цветам графа |
+| `vault/00_профиль/nlm.md` | Маппинг area → notebook_id для NotebookLM (для skill `podcast` и др.) |
 | `vault/10_темы/<название>.md` | Атомарные темы |
 | `vault/20_пути/<название>.md` | Маршруты обучения |
 | `vault/30_проекты/<название>/README.md` | Мини-проекты |

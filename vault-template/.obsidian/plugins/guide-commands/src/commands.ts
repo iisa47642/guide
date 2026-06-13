@@ -1,6 +1,6 @@
 import { GuideCommand } from "./types";
 
-// Восемь команд плагина. Каждая собирает начальный prompt для выбранного агента.
+// Команды плагина. Каждая собирает начальный prompt для выбранного агента.
 // Логика и валидация — внутри agent runtime (skill interactive + skills команд).
 // Плагин только подсказывает что хочет пользователь.
 
@@ -74,6 +74,18 @@ export const GUIDE_COMMANDS: GuideCommand[] = [
     },
   },
   {
+    id: "guide-decompose",
+    name: "Guide: Decompose task...",
+    slashCommand: "/decompose",
+    icon: "git-branch",
+    needsActiveFile: false,
+    description: "Разложить задачу на граф тем (skill сам спросит описание задачи)",
+    buildPrompt: ({ extraArgs }) => {
+      const task = extraArgs?.task?.trim();
+      return task ? `/decompose ${argValue(task)}` : `/decompose`;
+    },
+  },
+  {
     id: "guide-project",
     name: "Guide: Suggest project",
     slashCommand: "/project",
@@ -81,6 +93,18 @@ export const GUIDE_COMMANDS: GuideCommand[] = [
     needsActiveFile: false,
     description: "Мини-проект под темы с подтверждённым прогрессом",
     buildPrompt: () => `/project`,
+  },
+  {
+    id: "guide-podcast",
+    name: "Guide: Podcast for topic",
+    slashCommand: "/podcast",
+    icon: "headphones",
+    needsActiveFile: false,
+    description: "Audio overview по теме через NotebookLM (фоном, 10-30 мин)",
+    buildPrompt: ({ activeFileBasename, activeFilePath }) => {
+      if (isTopicFile(activeFilePath) && activeFileBasename) return `/podcast [[${activeFileBasename}]]`;
+      return `/podcast`;
+    },
   },
   {
     id: "guide-reset",

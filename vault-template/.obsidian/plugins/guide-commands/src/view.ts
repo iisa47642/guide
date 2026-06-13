@@ -14,8 +14,9 @@ interface UiAction {
 type AddAreaStep = "name" | "color" | "target_level" | "language" | "description";
 type LearnStep = "learn_area" | "learn_target_level";
 type AtomicStep = "atomic_name";
-type LocalFormStep = AddAreaStep | LearnStep | AtomicStep;
-type LocalFormKind = "add-area" | "learn" | "atomic";
+type DecomposeStep = "decompose_task";
+type LocalFormStep = AddAreaStep | LearnStep | AtomicStep | DecomposeStep;
+type LocalFormKind = "add-area" | "learn" | "atomic" | "decompose";
 
 interface LocalForm {
   kind: LocalFormKind;
@@ -163,6 +164,11 @@ export class GuideView extends ItemView {
       return;
     }
 
+    if (cmd.id === "guide-decompose" && !ctx.extraArgs?.task) {
+      this.startLocalForm("decompose", cmd, "decompose_task");
+      return;
+    }
+
     const prompt = cmd.buildPrompt(ctx);
     if (!prompt) {
       new Notice(`${cmd.name}: не удалось собрать prompt`);
@@ -270,6 +276,10 @@ export class GuideView extends ItemView {
         message: "Название новой атомарной темы? Если откроешь существующую тему из 10_темы, команда возьмёт её автоматически.",
         placeholder: "Например: kafka consumer group rebalancing",
       },
+      decompose_task: {
+        message: "Опиши задачу или цель в свободной форме. Откуда задача всплыла, что нужно сделать, какой результат ждёшь.",
+        placeholder: "Например: нужно сделать exactly-once consumer для платёжного топика в Kafka",
+      },
     };
 
     const q = questions[form.step];
@@ -351,6 +361,10 @@ export class GuideView extends ItemView {
       return;
     } else if (form.step === "atomic_name") {
       form.values.name = value;
+      void this.finishLocalForm();
+      return;
+    } else if (form.step === "decompose_task") {
+      form.values.task = value;
       void this.finishLocalForm();
       return;
     }
@@ -476,9 +490,6 @@ export class GuideView extends ItemView {
 
   private handleQuestion(message: string, options?: string[]) {
     this.pendingQuestion = { message, options };
-    // Процесс уже завершится сейчас (JSON-маркер был финальным сообщением).
-    // Сохраним state «есть незакрытый вопрос», cleanup в onEvent.exit оставит pendingQuestion
-    // активным, и при клике мы стартанём новую сессию.
     this.setAction("message-circle-question", "Ждёт твой ответ");
     this.setCommandButtonsDisabled(true);
 
@@ -493,6 +504,13 @@ export class GuideView extends ItemView {
         btn.onclick = () => this.sendAnswer(opt);
       }
     }
+
+    // Процесс остаётся жив (stdin открыт для multi-turn). Разблокируем textarea
+    // прямо здесь — иначе она остаётся disabled до case "exit", который не придёт.
+    this.inputAreaEl.removeClass("disabled");
+    this.inputEl.disabled = false;
+    this.inputEl.setAttr("placeholder", "Кликни вариант или напиши свой ответ…");
+    this.inputEl.focus();
 
     this.scrollToBottom();
   }

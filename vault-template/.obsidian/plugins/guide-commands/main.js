@@ -816,6 +816,18 @@ var GUIDE_COMMANDS = [
     }
   },
   {
+    id: "guide-decompose",
+    name: "Guide: Decompose task...",
+    slashCommand: "/decompose",
+    icon: "git-branch",
+    needsActiveFile: false,
+    description: "\u0420\u0430\u0437\u043B\u043E\u0436\u0438\u0442\u044C \u0437\u0430\u0434\u0430\u0447\u0443 \u043D\u0430 \u0433\u0440\u0430\u0444 \u0442\u0435\u043C (skill \u0441\u0430\u043C \u0441\u043F\u0440\u043E\u0441\u0438\u0442 \u043E\u043F\u0438\u0441\u0430\u043D\u0438\u0435 \u0437\u0430\u0434\u0430\u0447\u0438)",
+    buildPrompt: ({ extraArgs }) => {
+      const task = extraArgs?.task?.trim();
+      return task ? `/decompose ${argValue(task)}` : `/decompose`;
+    }
+  },
+  {
     id: "guide-project",
     name: "Guide: Suggest project",
     slashCommand: "/project",
@@ -823,6 +835,18 @@ var GUIDE_COMMANDS = [
     needsActiveFile: false,
     description: "\u041C\u0438\u043D\u0438-\u043F\u0440\u043E\u0435\u043A\u0442 \u043F\u043E\u0434 \u0442\u0435\u043C\u044B \u0441 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D\u043D\u044B\u043C \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441\u043E\u043C",
     buildPrompt: () => `/project`
+  },
+  {
+    id: "guide-podcast",
+    name: "Guide: Podcast for topic",
+    slashCommand: "/podcast",
+    icon: "headphones",
+    needsActiveFile: false,
+    description: "Audio overview \u043F\u043E \u0442\u0435\u043C\u0435 \u0447\u0435\u0440\u0435\u0437 NotebookLM (\u0444\u043E\u043D\u043E\u043C, 10-30 \u043C\u0438\u043D)",
+    buildPrompt: ({ activeFileBasename, activeFilePath }) => {
+      if (isTopicFile(activeFilePath) && activeFileBasename) return `/podcast [[${activeFileBasename}]]`;
+      return `/podcast`;
+    }
   },
   {
     id: "guide-reset",
@@ -984,6 +1008,10 @@ var GuideView = class extends import_obsidian.ItemView {
       this.startLocalForm("atomic", cmd, "atomic_name");
       return;
     }
+    if (cmd.id === "guide-decompose" && !ctx.extraArgs?.task) {
+      this.startLocalForm("decompose", cmd, "decompose_task");
+      return;
+    }
     const prompt = cmd.buildPrompt(ctx);
     if (!prompt) {
       new import_obsidian.Notice(`${cmd.name}: \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043E\u0431\u0440\u0430\u0442\u044C prompt`);
@@ -1081,6 +1109,10 @@ var GuideView = class extends import_obsidian.ItemView {
       atomic_name: {
         message: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043D\u043E\u0432\u043E\u0439 \u0430\u0442\u043E\u043C\u0430\u0440\u043D\u043E\u0439 \u0442\u0435\u043C\u044B? \u0415\u0441\u043B\u0438 \u043E\u0442\u043A\u0440\u043E\u0435\u0448\u044C \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044E\u0449\u0443\u044E \u0442\u0435\u043C\u0443 \u0438\u0437 10_\u0442\u0435\u043C\u044B, \u043A\u043E\u043C\u0430\u043D\u0434\u0430 \u0432\u043E\u0437\u044C\u043C\u0451\u0442 \u0435\u0451 \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438.",
         placeholder: "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440: kafka consumer group rebalancing"
+      },
+      decompose_task: {
+        message: "\u041E\u043F\u0438\u0448\u0438 \u0437\u0430\u0434\u0430\u0447\u0443 \u0438\u043B\u0438 \u0446\u0435\u043B\u044C \u0432 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u0439 \u0444\u043E\u0440\u043C\u0435. \u041E\u0442\u043A\u0443\u0434\u0430 \u0437\u0430\u0434\u0430\u0447\u0430 \u0432\u0441\u043F\u043B\u044B\u043B\u0430, \u0447\u0442\u043E \u043D\u0443\u0436\u043D\u043E \u0441\u0434\u0435\u043B\u0430\u0442\u044C, \u043A\u0430\u043A\u043E\u0439 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0436\u0434\u0451\u0448\u044C.",
+        placeholder: "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440: \u043D\u0443\u0436\u043D\u043E \u0441\u0434\u0435\u043B\u0430\u0442\u044C exactly-once consumer \u0434\u043B\u044F \u043F\u043B\u0430\u0442\u0451\u0436\u043D\u043E\u0433\u043E \u0442\u043E\u043F\u0438\u043A\u0430 \u0432 Kafka"
       }
     };
     const q = questions[form.step];
@@ -1156,6 +1188,10 @@ var GuideView = class extends import_obsidian.ItemView {
       return;
     } else if (form.step === "atomic_name") {
       form.values.name = value;
+      void this.finishLocalForm();
+      return;
+    } else if (form.step === "decompose_task") {
+      form.values.task = value;
       void this.finishLocalForm();
       return;
     }
@@ -1263,6 +1299,10 @@ var GuideView = class extends import_obsidian.ItemView {
         btn.onclick = () => this.sendAnswer(opt);
       }
     }
+    this.inputAreaEl.removeClass("disabled");
+    this.inputEl.disabled = false;
+    this.inputEl.setAttr("placeholder", "\u041A\u043B\u0438\u043A\u043D\u0438 \u0432\u0430\u0440\u0438\u0430\u043D\u0442 \u0438\u043B\u0438 \u043D\u0430\u043F\u0438\u0448\u0438 \u0441\u0432\u043E\u0439 \u043E\u0442\u0432\u0435\u0442\u2026");
+    this.inputEl.focus();
     this.scrollToBottom();
   }
   sendAnswer(answer) {
