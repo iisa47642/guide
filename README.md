@@ -1,87 +1,299 @@
-# guide — персональная база знаний на Obsidian + Claude Code
+# guide — движок персональной базы знаний на Obsidian + AI-агент
 
-Движок для системы обучения, где ты в диалоге с ИИ-агентом раскладываешь рабочие задачи на атомарные темы, отслеживаешь прогресс маленькими шагами и проверяешься через self-check. Граф зависимостей и дашборды рендерит Obsidian; движок (skills + CLAUDE.md) переносим; vault у каждого свой и приватный.
+Локальный движок самообучения. Вместо «приложения» — папка markdown-файлов: профиль, темы, прогресс, тесты, решения. Состояние обновляет агент (Claude Code или OpenAI Codex CLI), визуализирует Obsidian (граф, дашборды).
+
+Движок (`.claude/skills/` + `CLAUDE.md`) универсальный — не привязан к конкретному пользователю, языку, домену. Персонализация целиком в `vault/00_профиль/` (профиль, области, языки). Vault приватный, в `.gitignore`.
 
 ## Что внутри
 
 ```
 .
-├── CLAUDE.md            # протокол сессии и правила для агента
-├── .claude/skills/      # пять skills: decompose, atomic-note, review, resources, project
-├── vault-template/      # переносимый скелет vault с примером темы
+├── CLAUDE.md            # инварианты движка и протокол сессии
+├── .claude/skills/      # skills: decompose, atomic-note, review, quiz, grade, resources, project, reset, add-area, headless
+├── bin/                 # bash-обёртки для запуска из Obsidian без открытия CLI
+├── vault-template/      # переносимый скелет vault со стартовыми файлами
 └── vault/               # твой приватный vault, в .gitignore
 ```
 
-## Установка
+Структура vault:
 
-### 1. Скопируй скелет в свой vault
+```
+vault/
+├── 00_профиль/
+│   ├── profile.md       # кто ты, цели, стек, primary_language
+│   └── areas.md         # твои области знаний + раскраска
+├── 10_темы/             # атомарные темы
+├── 20_пути/             # маршруты обучения
+├── 30_проекты/          # мини-проекты
+├── 40_тесты/            # тесты + решения
+│   └── решения/         # .kt/.py/.go/etc заготовки для IDE
+└── _дашборды/           # Dataview-дашборды
+```
+
+## Что даёт
+
+- **Атомарные темы** с явным `confidence`, `status`, `next_review`. Никаких простыней.
+- **Маршруты обучения** по графу зависимостей (`prereqs` → топологический порядок).
+- **Тесты с разбором**: текст + inline-код + код в IDE. Решаешь, агент проверяет, обновляет vault.
+- **Spaced repetition** через `next_review` и Dataview-дашборды.
+- **Граф vault** в Obsidian, раскрашен по областям и статусам — сразу видно где пробелы, что повторять.
+
+## Setup
+
+### Требования
+
+- [Obsidian](https://obsidian.md) (десктоп). Бесплатно.
+- Один из agent runtime:
+  - [Claude Code CLI](https://docs.claude.com/claude-code)
+  - [OpenAI Codex CLI](https://developers.openai.com/codex/cli)
+- Опционально: компилятор твоего языка для inline-кода в тестах (например `brew install kotlin` если работаешь на Kotlin).
+
+### Установка
 
 ```bash
+git clone <repo-url> guide
+cd guide
 cp -R vault-template/* vault/
 ```
 
-`vault/` уже в `.gitignore` — туда едут твои личные заметки, в репозиторий они не уходят.
+`vault/` уже в `.gitignore` — твои заметки в репо не уйдут.
 
-### 2. Поставь Obsidian и плагины
+### Obsidian
 
-1. [Obsidian](https://obsidian.md) → File → Open folder as vault → выбери папку `vault/`.
-2. Settings → Community plugins → Browse → поставь и включи:
-   - **Dataview** — обязательный, без него не работают дашборды.
-   - **Spaced Repetition** — рекомендуется, для интервального повторения тем с `next_review`.
-   - **Templater** — рекомендуется, удобные шаблоны (авто-дата, авто-имя файла).
-   - **Excalidraw** — опционально, ручные схемы под темы где нужна визуализация.
+1. Open folder as vault → выбери `vault/`.
+2. Settings → Core plugins → включи **Dataview** (обязательно, без него не работают дашборды).
+3. Settings → Community plugins → Browse → рекомендуется:
+   - **Execute Code** (twibiral) — кнопка Run над code-блоками. Для каждого языка пропиши путь к компилятору в настройках плагина.
+   - **Spaced Repetition** — интервальное повторение по `next_review`.
+   - **Templater** — авто-дата, авто-имя файла.
+   - **Excalidraw** — ручные схемы.
 
-### 3. Заполни профиль
+### Profile
 
-Открой `vault/00_профиль/profile.md` и замени `TODO:` на свои реальные данные. Это первый файл, который агент читает в каждой сессии — от него зависит, как он будет с тобой разговаривать.
+`vault/00_профиль/profile.md` — твой профиль. Минимум:
+- Кто ты, чем занимаешься, цели (кратко-/средне-/долгосрочные)
+- `primary_language` — основной язык программирования (для тестов с кодом)
+- `stack` — твой технологический стек
+- `language` — язык контента заметок (`ru` / `en` / любой)
+- Стиль обучения, источники, что НЕ работает
 
-### 4. Подключи агента
+`vault/00_профиль/areas.md` — твои области знаний. Каждая `area` со своим цветом на графе. Skills читают этот список и не создают темы вне него без явной нужды.
 
-Открой репо в Claude Code:
+### Agent runtime
 
 ```bash
 cd guide
 claude
 ```
 
-Агент сам прочитает `CLAUDE.md` и пойдёт по протоколу. Примеры запросов:
+В CLI-режиме агент сам прочитает `CLAUDE.md` и `vault/00_профиль/`, пойдёт по протоколу. В Obsidian-плагине runtime выбирается в Settings → Guide.
 
-- «Мне дали задачу X, ничего не понимаю, разложи» → запустится `decompose`
-- «Сделай заметку по [[Идемпотентность]]» → `atomic-note`
-- «Проверь меня по [[Идемпотентность]]» → `review`
-- «Что мне повторить сегодня» → `review` по просроченным
-- «Предложи мини-проект под текущие темы» → `project`
-- «Подбери материалы по [[X]]» → `resources`
+## Obsidian-only режим (без открытия CLI)
 
-## Как пользоваться Obsidian
+Цель: пользователь живёт в Obsidian, движок невидим. Команды запускаются из палитры Obsidian, результат — Notice + новые файлы в графе.
 
-- **Граф** (`Ctrl/Cmd + G`) — показывает связи между темами через `[[prereqs]]`. Кластеры = области знаний.
-- **Дашборды** — открой `_дашборды/dashboard.md`, Dataview отрендерит таблицы: что учу, что просрочено, прогресс по областям.
-- **Backlinks** — справа панель показывает, какие темы ссылаются на текущую. Полезно когда осваиваешь новую тему — видишь, где она применится.
+### Проверка окружения
+
+```bash
+bin/install.sh
+```
+
+Покажет: есть ли `claude` в PATH, инициализирован ли vault, на месте ли headless skill, права на скрипты, и следующие шаги.
+
+### Запуск из Obsidian (Phase A — через Shell Commands plugin)
+
+1. Settings → Community plugins → Browse → установи **Shell Commands** (Taitava).
+2. В Shell Commands → New shell command. **Используй абсолютный путь до `bin/`** (Shell Commands запускает из cwd=корень vault, относительные `bin/...` не найдутся). Замени `<repo>` на свой абсолютный путь до клона репо (узнать: `bin/install.sh` печатает его).
+
+   | Alias | Shell | Output |
+   |---|---|---|
+   | Guide: Quiz current note | `<repo>/bin/quiz.sh "{{file_basename}}"` | Notification balloon |
+   | Guide: Grade pending | `<repo>/bin/grade.sh` | Notification balloon |
+   | Guide: Grade current test | `<repo>/bin/grade.sh "{{file_basename}}"` | Notification balloon |
+   | Guide: Learn area | `<repo>/bin/learn.sh "{{file_basename}}"` | Notification balloon |
+   | Guide: Atomic note | `<repo>/bin/atomic.sh "{{file_basename}}"` | Notification balloon |
+   | Guide: Project | `<repo>/bin/project.sh` | Notification balloon |
+   | Guide: Reset (preview) | `<repo>/bin/reset.sh` | Notification balloon |
+   | Guide: Add area | (см. ниже) | Notification balloon |
+
+   Альтернатива абсолютному пути — если vault это `<repo>/vault`, можно через `{{vault_path}}/../bin/quiz.sh "{{file_basename}}"`. Хрупко если vault лежит вне репо, но избавляет от хардкода.
+
+   `{{file_basename}}` — имя активной заметки без `.md`. Плагин подставит автоматически.
+
+3. (Опционально) Settings → Hotkeys → назначь:
+   - `Cmd+Shift+Q` → Guide: Quiz current note
+   - `Cmd+Shift+G` → Guide: Grade pending
+
+### Как это работает
+
+Каждый `bin/<команда>.sh` запускает:
+
+```bash
+claude --print \
+    --permission-mode acceptEdits \
+    --append-system-prompt "$(cat .claude/skills/headless/SKILL.md)" \
+    "/<команда> <аргументы>"
+```
+
+Skill `headless` запрещает интерактив (`AskUserQuestion` и т.п.), фиксирует разумные дефолты, выводит результат как YAML-блок. Notice в Obsidian показывает `message:` поле. Файлы (тесты, заметки) появляются в vault → сразу видны в графе.
+
+### Troubleshooting
+
+- **«bin/quiz.sh: No such file»** — Shell Commands запускает из cwd=корень vault, относительные пути не работают. Используй абсолютный путь или `{{vault_path}}/../bin/...`.
+- **«claude CLI не найден»** — GUI-приложения на macOS не наследуют PATH из `~/.zshrc`. `_common.sh` ищет в `$CLAUDE_BIN`, PATH, `/opt/homebrew/bin`, `/usr/local/bin`, `~/.claude/local`, `~/.npm-global/bin`, `~/.volta/bin`. Если у тебя нестандартное место — в Shell Commands plugin Settings → Environment variables добавь `CLAUDE_BIN=/path/to/claude`.
+- **Скрипт молча зависает на минуту-две** — это нормально, claude обрабатывает запрос. Notification появится в конце. Если хочешь видеть прогресс — поставь Output: `Open in modal` вместо `Notification balloon`.
+- **YAML stdout не парсится** — модель иногда оборачивает в markdown-блок. Открой результат в modal, скопируй текст, ужесточи формулировку в `.claude/skills/headless/SKILL.md`.
+
+### Что недоступно в Obsidian-only
+
+- **`/review`** — фундаментально интерактивный (один вопрос — один ответ). `bin/review.sh` отказывает и предлагает `bin/quiz.sh` (квиз создаёт файл, ты решаешь оффлайн, потом grade).
+- **`/decompose`** — требует калибровочного интервью. Только в CLI.
+- **`/quiz` без аргумента** — нельзя выбирать из списка без интерактива.
+- **`/reset` без `--confirm`** — деструктивно. В headless всегда dry-run; для удаления добавь `--confirm` в Shell args.
+
+Все остальные ежедневные команды работают полностью оффлайн от CLI.
+
+### Phase B (реализовано): свой Obsidian plugin
+
+Плагин `guide-commands` живёт в `vault-template/.obsidian/plugins/guide-commands/`. Уже собран — `main.js` лежит рядом, npm не нужен.
+
+**Установка:**
+
+1. Скопируй плагин из шаблона в свой vault (один раз):
+   ```bash
+   cp -R vault-template/.obsidian/plugins/guide-commands vault/.obsidian/plugins/
+   ```
+2. Открой Obsidian → Settings → Community plugins:
+   - Включи **Community plugins** (Obsidian спросит подтверждение про сторонние плагины).
+   - Найди в списке **Guide** → toggle на on.
+3. Settings → Guide:
+   - `Provider`: выбери `Claude Code` или `OpenAI Codex CLI`.
+   - Для Claude укажи путь к `claude`, если автоопределение не сработало.
+   - Для Codex укажи путь к `codex`, если автоопределение не сработало.
+   - `Codex model` опционален: пусто значит брать модель из конфигурации Codex CLI.
+4. Готово: справа появится sidebar Guide (или открой через ribbon `✨` слева), все 8 команд в Cmd+P → начинай печатать `Guide:`.
+
+**Что умеет:**
+
+- **Выбор runtime.** Один UI умеет запускать команды через `claude` или `codex app-server`; vault и `.claude/skills` общие.
+- **Live-сессии только для интерактива.** Claude Code и Codex CLI providers держат процесс живым, пока команда работает или ждёт уточняющий ответ. После финального результата процесс закрывается автоматически.
+- **Интерактивный диалог.** Запускаешь `/quiz` — агент может задать уточняющий вопрос прямо в чате плагина (например «какой target_level?» с кнопками L3/L4/L5).
+- **Прогресс в реальном времени.** Видно что агент делает прямо сейчас: чтение файлов, shell-команды, изменения vault. Таймер показывает сколько идёт операция.
+- **Структурированный результат.** Финальное сообщение — карточка с `created`/`updated`/`decisions`/`warnings`/`next_action`. Файлы кликабельны, открываются в Obsidian.
+- **Короткая сессия на команду.** Каждая команда стартует отдельный provider-процесс/thread. Контекст не копится между завершёнными командами.
+- **Stop в любой момент.** Кнопка «Стоп» в шапке прерывает текущий turn и закрывает процесс выбранного runtime, если команда ещё идёт или ждёт ответ.
+
+**Команды:**
+
+| Cmd+P | Что делает |
+|---|---|
+| Guide: Quiz current note | Тест по активной заметке темы |
+| Guide: Grade pending test | Оценить решённый тест (активный или старейший pending) |
+| Guide: Learn area... | Маршрут по области, спросит какую и target_level |
+| Guide: Review current note | Self-check проверка, диалог вопрос→ответ→confidence |
+| Guide: New atomic note | Создать заметку темы, спросит имя если активная заметка не из `10_темы` |
+| Guide: Suggest project | Мини-проект под подтверждённый прогресс |
+| Guide: Reset progress... | Сбросить (с подтверждением) |
+| Guide: Add area | Новая область знаний, плагин спросит name/color/target_level |
+
+Назначь горячие клавиши в Settings → Hotkeys → поиск `Guide:`.
+
+**Разработка плагина:**
+
+```bash
+cd vault-template/.obsidian/plugins/guide-commands
+npm install
+npm run dev   # watch-режим
+# main.js появится в текущей папке
+# скопируй в vault/.obsidian/plugins/guide-commands/ для тестов
+```
+
+**Архитектура:**
+
+- `src/session-factory.ts` — выбирает runtime по настройке provider.
+- `src/runner.ts` — `ClaudeSession` со spawn `claude -p --input-format stream-json --output-format stream-json --brief` и парсингом событий stdout.
+- `src/codex-runner.ts` — `CodexSession` со spawn `codex app-server --listen stdio://`, JSON-RPC live thread/turn протоколом и парсингом событий.
+- `src/view.ts` — sidebar view с чатом, прогрессом, полем ввода.
+- `src/commands.ts` — 8 команд с собранными промптами.
+- `.claude/skills/interactive/SKILL.md` — инструктирует agent runtime как себя вести: вопросы через JSON-маркер, финальный JSON.
+
+## Команды
+
+| Команда | Что делает |
+|---|---|
+| `/learn [[area]]` | Строит маршрут от нуля по целой области (8-20 тем, топологически) |
+| `/decompose <задача>` | От рабочей задачи к темам (отличается от /learn) |
+| `/atomic-note <тема>` | Создаёт/наполняет одну атомарную заметку с уровнями L1-L5 |
+| `/review [[тема]]` | Self-check проверка, обновляет level/confidence/next_review |
+| `/quiz [[тема]]` | Генерирует тест по текущему уровню темы (3-5 вопросов) |
+| `/grade [[тест]]` | Проверяет тест, апдейт level/confidence, next_quiz, заглушки по пробелам |
+| `/resources [[тема]]` | Подбирает материалы (только проверенные ссылки) |
+| `/project` | Мини-проект под темы с подтверждённым прогрессом |
+| `/reset [[area]]` или `/reset` | Обнуляет прогресс с бэкапом в `vault/.backups/` |
+| `/add-area name=X color=Y language=Z target_level=N` | Добавляет новую область в `areas.md` |
+
+## Модель прогресса
+
+Каждая тема имеет два независимых поля во фронтматтере:
+
+- **`level: 0-5`** — текущий освоенный уровень.
+- **`target_level: 1-5`** — целевой уровень (зависит от тебя и цели).
+
+**Уровни L1-L5** (одинаковы для любой темы):
+- L1 — определение и контекст
+- L2 — механика базово
+- L3 — edge-cases и trade-offs
+- L4 — под капотом (могу реализовать упрощённо сам)
+- L5 — прод-опыт и могу научить
+
+Переход `level → level+1` только при `confidence: 5` на текущем уровне. `confidence` обнуляется при переходе. При достижении `level == target_level` тема → `status: mastered`.
+
+**Жёсткий prereqs gate**: `/quiz` отказывает по теме, если у её prereq `level < target_level`. Перепрыгнуть основы нельзя. Если знаешь верх — основы пройдёшь быстро, но обязательно.
+
+## Базовый workflow с нуля
+
+```
+/learn [[kafka]]
+  → построит курс из ~12 тем в топологическом порядке
+  → создаст заметки-заглушки со всеми уровнями (пустыми)
+  → старт: первая базовая тема
+
+/atomic-note <первая тема>
+  → наполнит L1-L5 ядром, self-check, ресурсами
+
+/quiz [[первая тема]]
+  → тест на L1 (или текущий уровень)
+  → решаешь в Obsidian (+ IDE для кода)
+
+/grade
+  → разбор, апдейт level/confidence
+  → если confidence=5: level+=1, следующий тест на L2
+  → если confidence<5: повтор на этом уровне
+  → пробелы → новые заглушки в графе
+```
+
+## Кастомизация
+
+- **Свои области.** Редактируй `vault/00_профиль/areas.md`. После добавления — обнови `vault/.obsidian/graph.json` (правила раскраски) или попроси агента.
+- **Другой язык контента.** Поменяй `language:` в `profile.md`. Skills уважают.
+- **Другой язык кода.** Поменяй `primary_language:` в `profile.md`. `quiz`/`grade` будут генерировать решения на нём.
+- **Persistent предпочтения.** Что-то частое, не должно теряться между сессиями («не предлагай туториалы hello-world», «используй DDIA как основной источник по распред системам») — фиксируется в `~/.claude/projects/<repo>/memory/`.
 
 ## Подключи своего агента
 
-Движок (`CLAUDE.md` + `.claude/skills/`) не привязан к Claude Code. Любой агент, который умеет:
-
-- читать `CLAUDE.md` и `SKILL.md` как системные инструкции,
-- читать/писать `.md`-файлы в рабочей директории,
-
-— сможет работать с твоим vault. Переносимая часть — движок (этот репо). Vault приватный и отдельный.
-
-## Структура vault
-
-```
-vault/
-├── 00_профиль/profile.md     # одна заметка — твоя «персона»
-├── 10_темы/                  # атомарные заметки тем
-├── 20_пути/                  # маршруты обучения (топологический порядок тем)
-├── 30_проекты/               # мини-проекты, закрывающие границу знаний
-└── _дашборды/dashboard.md    # Dataview-дашборды
-```
+Движок не привязан к Claude Code. Плагин уже поддерживает `Claude Code` и `OpenAI Codex CLI`; дальше можно добавлять provider adapters под другие runtime. Требования к runtime: читать `CLAUDE.md` и `.claude/skills/*/SKILL.md`, читать/писать `.md` в vault, возвращать структурированный JSON для UI. Переносимое — движок. Vault приватный, отдельный.
 
 ## Принципы (не нарушай)
 
-- **Атомарность.** Одна заметка = один концепт, осваиваемый за 25–45 минут. Если толстая — дроби.
+- **Атомарность.** Одна заметка = один концепт, осваиваемый за 25-45 минут.
 - **Граф вместо текста.** Связи через `[[вики-ссылки]]`, а не пересказы в каждой заметке.
 - **Прогресс в YAML.** `status`, `confidence`, `next_review` — Dataview сам построит дашборд.
-- **Только проверенные ссылки.** Битая ссылка хуже отсутствия.
+- **Только проверенные ссылки.** Битая ссылка хуже её отсутствия.
+- **Профиль это декларация.** Проверка через калибровочные интервью и `review`. Не считаем тему освоенной по самооценке.
+
+## Что движок НЕ делает
+
+- Не делает веб-фронт, отдельный UI, JSON-БД. Obsidian + Dataview закрывают.
+- Не «оптимизирует» структуру vault на лету.
+- Не выдумывает контент для пустых тем. Лучше `TODO: уточнить`.
+- Не зашивает в skills имена конкретных областей, языков, технологий. Всё через профиль.
