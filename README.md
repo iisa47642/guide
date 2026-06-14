@@ -22,7 +22,8 @@ vault/
 ├── 00_профиль/
 │   ├── profile.md       # кто ты, цели, стек, primary_language
 │   ├── areas.md         # твои области знаний + раскраска
-│   └── nlm.md           # опционально: маппинг area → NotebookLM notebook_id + стилевые дефолты
+│   ├── nlm.md           # опционально: маппинг area → NotebookLM notebook_id + стилевые дефолты
+│   └── nlm-sources.md   # реестр источников NotebookLM по областям
 ├── 10_темы/             # атомарные темы
 ├── 20_пути/             # маршруты обучения
 ├── 30_проекты/          # мини-проекты
@@ -437,6 +438,15 @@ notebooklm auth check   # убедиться что сессия активна
 
 Сессия живёт неделями в `~/.notebooklm/`. Не коммить.
 
+NLM-команды перед каждым запросом/артефактом выбирают релевантные `source_id` через тот же agent runtime, который выбран в Guide UI: Claude Code или Codex CLI.
+
+```bash
+python3 bin/_nlm_select_sources.py --list-models claude
+python3 bin/_nlm_select_sources.py --list-models codex
+```
+
+Advanced-настройки разделены на два профиля. `source_rank_claude_model` / `source_rank_codex_model` — дешёвая модель только для ранжирования NLM-источников; дефолт для Claude: `haiku`, для Codex: `auto` с выбором доступной `mini`-модели. `smart_claude_model` / `smart_codex_model` — модель для обычных агентных задач, где нужно думать; дефолт для Claude: `sonnet`. В UI это dropdown, произвольную строку ввести нельзя: Claude ограничен локальным allowlist, Codex берётся из `codex debug models`. Перед вызовом NotebookLM скрипты берут актуальный `notebooklm source list --json`, отдают компактный список источников выбранному runtime, валидируют выбранные IDs по тому же списку и передают в NotebookLM только валидные `-s <source_id>`. Локальный индекс не хранится.
+
 ### Загрузка источников
 
 NLM управляешь ты сам через UI [notebooklm.google.com](https://notebooklm.google.com):
@@ -446,10 +456,24 @@ NLM управляешь ты сам через UI [notebooklm.google.com](https
 
 Альтернатива через CLI: `notebooklm create "kafka"`, `notebooklm source add ./book.pdf`. Но руками через UI обычно быстрее на старте.
 
+Автоматическое первичное наполнение по областям:
+
+```bash
+# Собрать docs + YouTube-видео с субтитрами в реестр.
+YT_DLP_COOKIES_FROM_BROWSER=chrome bin/nlm-discover.sh kafka
+YT_DLP_COOKIES_FROM_BROWSER=chrome bin/nlm-discover.sh --all --parallel 4
+
+# Залить queued-источники из реестра в NotebookLM.
+bin/nlm-seed.sh kafka
+bin/nlm-seed.sh --all
+```
+
+`bin/nlm-discover.sh` пишет только в `vault/00_профиль/nlm-sources.md`. Он не выдумывает URL: docs проверяются HTTP-запросом, видео берутся из YouTube search/channel через `yt-dlp` и фильтруются по наличию `en`/`ru` субтитров. Если YouTube требует логин, передай cookies явно: `YT_DLP_COOKIES_FROM_BROWSER=chrome|firefox|safari` или `YT_DLP_COOKIES=/path/to/cookies.txt`.
+
 ### Лимиты NLM
 
 - ~50 запросов в день на аккаунт.
-- До 50 источников на notebook.
+- До 100 источников на notebook на NotebookLM Plus.
 - Audio/video генерация 10-30 минут (async с `--wait`).
 
 ### NLM-команды

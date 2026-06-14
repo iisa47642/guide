@@ -129,11 +129,30 @@ EOF
     echo "area=$AREA notebook=$NOTEBOOK_ID orientation=$INFO_ORIENTATION detail=$INFO_DETAIL style=$INFO_STYLE"
     echo "prompt: $STYLE_PROMPT"
 
+    SELECTED_OUTPUT="$(nlm_select_sources "$NOTEBOOK_ID" "$TOPIC" "infographic" "$LOG_FILE")"
+    rc=$?
+    if [ $rc -ne 0 ]; then
+        nlm_set_frontmatter_field "$TOPIC_FILE" "nlm_infographic_status" "failed"
+        nlm_mark_job_failed "$JOB_FILE" "NLM source selection failed. See log: $LOG_FILE"
+        echo "=== $(date) FAILED source selection ==="
+        exit 1
+    fi
+    NLM_SELECTED_SOURCES=()
+    while IFS= read -r source_id; do
+        [ -n "$source_id" ] && NLM_SELECTED_SOURCES+=("$source_id")
+    done <<< "$SELECTED_OUTPUT"
+    printf "selected_sources: %s\n" "${NLM_SELECTED_SOURCES[*]:-}"
+
     "$NOTEBOOKLM" use "$NOTEBOOK_ID"
     rc=$?
     if [ $rc -eq 0 ]; then
-        GEN_ARGS=(generate infographic "$STYLE_PROMPT" --orientation "$INFO_ORIENTATION" --detail "$INFO_DETAIL" --style "$INFO_STYLE" --wait)
+        GEN_ARGS=(generate infographic "$STYLE_PROMPT" --orientation "$INFO_ORIENTATION" --detail "$INFO_DETAIL" --style "$INFO_STYLE" --wait --timeout "${NLM_GEN_TIMEOUT_SEC:-1800}")
         [ -n "$INFO_LANGUAGE" ] && GEN_ARGS+=(--language "$INFO_LANGUAGE")
+        if [ "${#NLM_SELECTED_SOURCES[@]}" -gt 0 ]; then
+            for source_id in "${NLM_SELECTED_SOURCES[@]}"; do
+                GEN_ARGS+=("-s" "$source_id")
+            done
+        fi
         "$NOTEBOOKLM" "${GEN_ARGS[@]}"
         rc=$?
     fi

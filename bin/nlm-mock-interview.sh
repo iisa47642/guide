@@ -33,6 +33,20 @@ PERSONA="${PERSONA:-Действуй как интервьюер, использ
 LANG_HINT=""
 [ -n "$LANGUAGE" ] && LANG_HINT=" Отвечай на языке: $LANGUAGE."
 
+select_sources_for_prompt() {
+    local query="$1"
+    local operation="$2"
+    local selected_output
+    selected_output="$(nlm_select_sources "$NOTEBOOK_ID" "$query" "$operation" "$LOG_FILE")" || {
+        echo "error: source selection failed. See $LOG_FILE" >&2
+        exit 1
+    }
+    SOURCE_ARGS=()
+    while IFS= read -r source_id; do
+        [ -n "$source_id" ] && SOURCE_ARGS+=("-s" "$source_id")
+    done <<< "$selected_output"
+}
+
 case "$MODE" in
 init)
     PROMPT="${PERSONA}${LANG_HINT}
@@ -40,7 +54,8 @@ init)
 Это начало интервью по area: $AREA. Задай мне ОДИН конкретный вопрос по материалам из notebook'а. Не давай подсказок. Если уместно, ставь конкретный сценарий из реальной системы. Только сам вопрос, без вступлений."
 
     echo "=== $(date) mock-interview init area=$AREA ===" >>"$LOG_FILE"
-    RAW="$("$NOTEBOOKLM" ask --json --new --yes -n "$NOTEBOOK_ID" "$PROMPT" 2>>"$LOG_FILE")" || {
+    select_sources_for_prompt "$AREA interview" "mock-interview-init"
+    RAW="$("$NOTEBOOKLM" ask --json --new --yes -n "$NOTEBOOK_ID" "${SOURCE_ARGS[@]}" "$PROMPT" 2>>"$LOG_FILE")" || {
         echo "error: notebooklm ask failed. See $LOG_FILE" >&2
         exit 1
     }
@@ -75,7 +90,8 @@ $ANSWER
 СЛЕДУЮЩИЙ ВОПРОС: <вопрос>"
 
     echo "=== $(date) mock-interview continue area=$AREA conv=$CONV_ID ===" >>"$LOG_FILE"
-    RAW="$("$NOTEBOOKLM" ask --json -c "$CONV_ID" -n "$NOTEBOOK_ID" "$PROMPT" 2>>"$LOG_FILE")" || {
+    select_sources_for_prompt "$ANSWER" "mock-interview-continue"
+    RAW="$("$NOTEBOOKLM" ask --json -c "$CONV_ID" -n "$NOTEBOOK_ID" "${SOURCE_ARGS[@]}" "$PROMPT" 2>>"$LOG_FILE")" || {
         echo "error: notebooklm ask failed. See $LOG_FILE" >&2
         exit 1
     }

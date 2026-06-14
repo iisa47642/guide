@@ -43,6 +43,11 @@ NLM не управляется движком. Ты сам:
 # Общие
 language:                  # дефолтный язык артефактов (ru / en / ...). Пусто = NLM решает
 audience:                  # дефолтная аудитория ("senior backend engineer", "junior fullstack"...). Пусто = опускаем из prompt'а
+notebook_source_limit: 300 # лимит источников на один notebook (NLM Pro = 300, Plus = 100)
+source_rank_claude_model: haiku  # Advanced/ranking: haiku | sonnet | default. Дешёвый выбор source_id.
+source_rank_codex_model: auto    # Advanced/ranking: auto или модель из `codex debug models`. Дешёвый выбор source_id.
+smart_claude_model: sonnet       # Advanced/smart: sonnet | default. Обычные агентные задачи.
+smart_codex_model: auto          # Advanced/smart: auto или модель из `codex debug models`. Обычные агентные задачи.
 
 # Подкасты
 audio_format: deep-dive    # deep-dive | brief | critique | debate

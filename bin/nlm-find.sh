@@ -27,7 +27,16 @@ if [ -z "$NOTEBOOK_ID" ]; then
     exit 1
 fi
 
-RAW_JSON="$("$NOTEBOOKLM" ask --json --new --yes -n "$NOTEBOOK_ID" "$QUERY" 2>>"$LOG_FILE")" || {
+SELECTED_OUTPUT="$(nlm_select_sources "$NOTEBOOK_ID" "$QUERY" "find" "$LOG_FILE")" || {
+    echo "error: source selection failed. See $LOG_FILE" >&2
+    exit 1
+}
+SOURCE_ARGS=()
+while IFS= read -r source_id; do
+    [ -n "$source_id" ] && SOURCE_ARGS+=("-s" "$source_id")
+done <<< "$SELECTED_OUTPUT"
+
+RAW_JSON="$("$NOTEBOOKLM" ask --json --new --yes -n "$NOTEBOOK_ID" "${SOURCE_ARGS[@]}" "$QUERY" 2>>"$LOG_FILE")" || {
     echo "error: notebooklm ask failed. See $LOG_FILE" >&2
     exit 1
 }

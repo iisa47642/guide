@@ -8,6 +8,7 @@ type EventListener = (e: SessionEvent) => void;
 
 interface SessionOpts {
   claudePath: string;
+  model?: string;
   repoRoot: string;
   prompt: string;
 }
@@ -67,8 +68,11 @@ export class ClaudeSession implements GuideSession {
       "--no-session-persistence",
       "--permission-mode", "acceptEdits",
       "--add-dir", this.opts.repoRoot,
-      "--append-system-prompt", skillContent,
     ];
+    if (this.opts.model?.trim()) {
+      args.push("--model", this.opts.model.trim());
+    }
+    args.push("--append-system-prompt", skillContent);
 
     dbg("spawn", { claude: this.opts.claudePath, cwd: this.opts.repoRoot, args: args.slice(0, -1).concat(["<skill-content-omitted>"]), promptViaStdin: this.opts.prompt });
 

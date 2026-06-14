@@ -188,6 +188,18 @@ nlm_build_style_suffix() {
     echo "$parts"
 }
 
+nlm_select_sources() {
+    # Stage-1 ранкер: спрашивает NLM список загруженных source'ов и просит LLM
+    # выбрать top-K релевантных по title'ам. Печатает source_id на stdout.
+    # Пустой stdout -> caller fallback'ит на «весь notebook без -s флагов».
+    local notebook_id="$1"
+    local topic="$2"
+    local _operation="$3"
+    local log_file="$4"
+    [ -n "$log_file" ] && printf "nlm_select_sources: notebook=%s topic=%s\n" "$notebook_id" "$topic" >>"$log_file"
+    python3 "$NLM_REPO_ROOT/bin/_nlm_select_sources.py" "$notebook_id" "$topic" 2>>"$log_file"
+}
+
 # Проверяет только новый участок лога текущего запуска.
 # start_line: количество строк в логе до запуска.
 nlm_log_segment_has_error() {

@@ -509,10 +509,12 @@ var ClaudeSession = class {
       "--permission-mode",
       "acceptEdits",
       "--add-dir",
-      this.opts.repoRoot,
-      "--append-system-prompt",
-      skillContent
+      this.opts.repoRoot
     ];
+    if (this.opts.model?.trim()) {
+      args.push("--model", this.opts.model.trim());
+    }
+    args.push("--append-system-prompt", skillContent);
     dbg2("spawn", { claude: this.opts.claudePath, cwd: this.opts.repoRoot, args: args.slice(0, -1).concat(["<skill-content-omitted>"]), promptViaStdin: this.opts.prompt });
     try {
       this.proc = (0, import_node_child_process2.spawn)(this.opts.claudePath, args, {
@@ -749,6 +751,7 @@ function createGuideSession(opts) {
   if (!opts.claudePath) throw new Error("claude CLI \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
   return new ClaudeSession({
     claudePath: opts.claudePath,
+    model: opts.claudeModel,
     repoRoot: opts.repoRoot,
     prompt: opts.prompt
   });
@@ -947,6 +950,32 @@ var GUIDE_COMMANDS = [
     description: "\u0421\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0438\u0440\u043E\u0432\u0430\u0442\u044C frontmatter \u0438 NLM-\u0441\u0435\u043A\u0446\u0438\u0438 \u043F\u043E \u0443\u0436\u0435 \u0441\u043A\u0430\u0447\u0430\u043D\u043D\u044B\u043C \u043C\u0435\u0434\u0438\u0430",
     group: "system",
     buildPrompt: () => `/nlm-recover`
+  },
+  {
+    id: "guide-nlm-discover",
+    name: "Guide: Discover NLM sources",
+    slashCommand: "/nlm-discover",
+    icon: "compass",
+    needsActiveFile: false,
+    description: "\u0421\u043E\u0431\u0440\u0430\u0442\u044C YouTube/docs \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A\u0438 \u0432 \u0440\u0435\u0435\u0441\u0442\u0440 NLM \u043F\u043E area",
+    group: "system",
+    buildPrompt: ({ extraArgs }) => {
+      const area = extraArgs?.area?.trim();
+      return area ? `/nlm-discover area=${argValue(area)}` : `/nlm-discover`;
+    }
+  },
+  {
+    id: "guide-nlm-seed",
+    name: "Guide: Seed NLM sources",
+    slashCommand: "/nlm-seed",
+    icon: "upload-cloud",
+    needsActiveFile: false,
+    description: "\u0417\u0430\u043B\u0438\u0442\u044C queued \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A\u0438 \u0438\u0437 \u0440\u0435\u0435\u0441\u0442\u0440\u0430 \u0432 NotebookLM",
+    group: "system",
+    buildPrompt: ({ extraArgs }) => {
+      const area = extraArgs?.area?.trim();
+      return area ? `/nlm-seed area=${argValue(area)}` : `/nlm-seed`;
+    }
   },
   {
     id: "guide-nlm-finalize",
@@ -1524,8 +1553,9 @@ var GuideView = class extends import_obsidian.ItemView {
     this.session = createGuideSession({
       provider: this.plugin.settings.provider,
       claudePath: this.plugin.claudePath,
+      claudeModel: this.plugin.settings.claudeSmartModel === "default" ? "" : this.plugin.settings.claudeSmartModel,
       codexPath: this.plugin.codexPath,
-      codexModel: this.plugin.settings.codexModel,
+      codexModel: this.plugin.settings.codexSmartModel === "auto" ? "" : this.plugin.settings.codexSmartModel,
       codexSandbox: codexSandboxForPrompt(prompt),
       repoRoot,
       prompt
@@ -1953,8 +1983,9 @@ var GuideView = class extends import_obsidian.ItemView {
     this.session = createGuideSession({
       provider: this.plugin.settings.provider,
       claudePath: this.plugin.claudePath,
+      claudeModel: this.plugin.settings.claudeSmartModel === "default" ? "" : this.plugin.settings.claudeSmartModel,
       codexPath: this.plugin.codexPath,
-      codexModel: this.plugin.settings.codexModel,
+      codexModel: this.plugin.settings.codexSmartModel === "auto" ? "" : this.plugin.settings.codexSmartModel,
       codexSandbox: codexSandboxForPrompt(prompt),
       repoRoot,
       prompt
@@ -2382,7 +2413,10 @@ var DEFAULT_SETTINGS = {
   provider: "claude-code",
   claudeBinOverride: "",
   codexBinOverride: "",
-  codexModel: "",
+  claudeRankingModel: "haiku",
+  claudeSmartModel: "sonnet",
+  codexRankingModel: "auto",
+  codexSmartModel: "auto",
   repoRootOverride: "",
   notebooklmBinOverride: "",
   notebooksCache: []
@@ -2429,7 +2463,11 @@ var GuidePlugin = class extends import_obsidian3.Plugin {
   onunload() {
   }
   async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const loaded = await this.loadData() || {};
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
+    if (!this.settings.codexSmartModel && typeof this.settings.codexModel === "string") {
+      this.settings.codexSmartModel = this.settings.codexModel || "auto";
+    }
   }
   async saveSettings() {
     await this.saveData(this.settings);
@@ -2507,6 +2545,15 @@ var GuidePlugin = class extends import_obsidian3.Plugin {
     ].filter(Boolean);
     env.PATH = pathParts.join(path6.delimiter);
     if (this.notebooklmPath) env.NOTEBOOKLM_BIN = this.notebooklmPath;
+    if (this.claudePath) env.CLAUDE_BIN = this.claudePath;
+    if (this.codexPath) env.CODEX_BIN = this.codexPath;
+    if (this.settings.provider === "codex-cli") {
+      env.GUIDE_PROVIDER = "codex";
+      env.SOURCE_RANK_MODEL = this.settings.codexRankingModel || "auto";
+    } else {
+      env.GUIDE_PROVIDER = "claude";
+      env.SOURCE_RANK_MODEL = this.settings.claudeRankingModel || "haiku";
+    }
     return env;
   }
 };
@@ -2580,10 +2627,34 @@ var GuideSettingTab = class extends import_obsidian3.PluginSettingTab {
       this.plugin.settings.codexBinOverride = v.trim();
       await this.plugin.saveSettings();
     }));
-    new import_obsidian3.Setting(containerEl).setName("Codex model").setDesc("\u041D\u0435\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E. \u041F\u0443\u0441\u0442\u043E = \u043C\u043E\u0434\u0435\u043B\u044C \u0438\u0437 \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u0438 Codex CLI.").addText((t) => t.setPlaceholder("\u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 gpt-5.4").setValue(this.plugin.settings.codexModel).onChange(async (v) => {
-      this.plugin.settings.codexModel = v.trim();
-      await this.plugin.saveSettings();
-    }));
+    const codexModels = codexModelOptions(this.plugin.codexPath);
+    if (this.plugin.settings.provider === "codex-cli") {
+      new import_obsidian3.Setting(containerEl).setName("Ranking model").setDesc("\u0414\u0435\u0448\u0451\u0432\u0430\u044F \u043C\u043E\u0434\u0435\u043B\u044C \u0434\u043B\u044F \u0432\u044B\u0431\u043E\u0440\u0430 \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A\u043E\u0432 NLM. \u0422\u043E\u043B\u044C\u043A\u043E \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0435 \u043C\u043E\u0434\u0435\u043B\u0438 \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E Codex CLI.").addDropdown((d) => {
+        for (const model of codexModels) d.addOption(model, modelLabel(model));
+        d.setValue(codexModels.includes(this.plugin.settings.codexRankingModel) ? this.plugin.settings.codexRankingModel : "auto");
+        d.onChange(async (v) => {
+          this.plugin.settings.codexRankingModel = v;
+          await this.plugin.saveSettings();
+        });
+      });
+      new import_obsidian3.Setting(containerEl).setName("Smart model").setDesc("\u041C\u043E\u0434\u0435\u043B\u044C \u0434\u043B\u044F \u043E\u0431\u044B\u0447\u043D\u044B\u0445 \u043A\u043E\u043C\u0430\u043D\u0434 \u0430\u0433\u0435\u043D\u0442\u0430: learn, quiz, finalize \u0438 \u0434\u0440\u0443\u0433\u0438\u0445 \u0437\u0430\u0434\u0430\u0447, \u0433\u0434\u0435 \u043D\u0443\u0436\u043D\u043E \u0434\u0443\u043C\u0430\u0442\u044C.").addDropdown((d) => {
+        for (const model of codexModels) d.addOption(model, modelLabel(model));
+        d.setValue(codexModels.includes(this.plugin.settings.codexSmartModel) ? this.plugin.settings.codexSmartModel : "auto");
+        d.onChange(async (v) => {
+          this.plugin.settings.codexSmartModel = v;
+          await this.plugin.saveSettings();
+        });
+      });
+    } else {
+      new import_obsidian3.Setting(containerEl).setName("Ranking model").setDesc("\u0414\u0435\u0448\u0451\u0432\u0430\u044F \u043C\u043E\u0434\u0435\u043B\u044C \u0434\u043B\u044F \u0432\u044B\u0431\u043E\u0440\u0430 \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A\u043E\u0432 NLM.").addDropdown((d) => d.addOption("haiku", "Haiku").addOption("sonnet", "Sonnet").addOption("default", "Claude default").setValue(["haiku", "sonnet", "default"].includes(this.plugin.settings.claudeRankingModel) ? this.plugin.settings.claudeRankingModel : "haiku").onChange(async (v) => {
+        this.plugin.settings.claudeRankingModel = v;
+        await this.plugin.saveSettings();
+      }));
+      new import_obsidian3.Setting(containerEl).setName("Smart model").setDesc("\u041C\u043E\u0434\u0435\u043B\u044C \u0434\u043B\u044F \u043E\u0431\u044B\u0447\u043D\u044B\u0445 \u043A\u043E\u043C\u0430\u043D\u0434 \u0430\u0433\u0435\u043D\u0442\u0430: learn, quiz, finalize \u0438 \u0434\u0440\u0443\u0433\u0438\u0445 \u0437\u0430\u0434\u0430\u0447, \u0433\u0434\u0435 \u043D\u0443\u0436\u043D\u043E \u0434\u0443\u043C\u0430\u0442\u044C.").addDropdown((d) => d.addOption("sonnet", "Sonnet").addOption("default", "Claude default").setValue(["sonnet", "default"].includes(this.plugin.settings.claudeSmartModel) ? this.plugin.settings.claudeSmartModel : "sonnet").onChange(async (v) => {
+        this.plugin.settings.claudeSmartModel = v;
+        await this.plugin.saveSettings();
+      }));
+    }
     containerEl.createEl("p", {
       text: '\u041A\u043E\u043C\u0430\u043D\u0434\u044B \u043F\u043B\u0430\u0433\u0438\u043D\u0430 \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0432 Cmd+P (\u043F\u043E\u0438\u0441\u043A "Guide:"). Claude Code \u0438 Codex CLI \u0434\u0435\u0440\u0436\u0430\u0442 live-\u0441\u0435\u0441\u0441\u0438\u0438; Stop \u0437\u0430\u0432\u0435\u0440\u0448\u0430\u0435\u0442 \u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u043F\u0440\u043E\u0446\u0435\u0441\u0441.',
       cls: "setting-item-description"
@@ -2773,3 +2844,21 @@ var GuideSettingTab = class extends import_obsidian3.PluginSettingTab {
     renderText("interview_language", "\u042F\u0437\u044B\u043A \u0438\u043D\u0442\u0435\u0440\u0432\u044C\u044E", "\u043F\u0443\u0441\u0442\u043E = \u0431\u0435\u0440\u0451\u043C \u043E\u0431\u0449\u0438\u0439");
   }
 };
+function codexModelOptions(codexPath) {
+  const fallback = ["auto"];
+  if (!codexPath) return fallback;
+  try {
+    const res = (0, import_node_child_process5.spawnSync)(codexPath, ["debug", "models"], { encoding: "utf8", timeout: 5e3 });
+    if (res.status !== 0) return fallback;
+    const match = (res.stdout || "").match(/\{[\s\S]*\}/);
+    if (!match) return fallback;
+    const payload = JSON.parse(match[0]);
+    const slugs = Array.isArray(payload.models) ? payload.models.map((m) => typeof m?.slug === "string" ? m.slug : "").filter(Boolean) : [];
+    return Array.from(/* @__PURE__ */ new Set(["auto", ...slugs]));
+  } catch {
+    return fallback;
+  }
+}
+function modelLabel(model) {
+  return model === "auto" ? "Auto" : model;
+}

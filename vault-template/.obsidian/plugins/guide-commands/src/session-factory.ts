@@ -17,6 +17,7 @@ export function createGuideSession(opts: GuideSessionOptions): GuideSession {
   if (!opts.claudePath) throw new Error("claude CLI не найден");
   return new ClaudeSession({
     claudePath: opts.claudePath,
+    model: opts.claudeModel,
     repoRoot: opts.repoRoot,
     prompt: opts.prompt,
   });

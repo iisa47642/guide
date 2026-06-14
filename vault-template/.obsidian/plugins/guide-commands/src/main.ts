@@ -22,7 +22,11 @@ interface GuideSettings {
   provider: GuideProvider;
   claudeBinOverride: string;
   codexBinOverride: string;
-  codexModel: string;
+  claudeRankingModel: string;
+  claudeSmartModel: string;
+  codexRankingModel: string;
+  codexSmartModel: string;
+  codexModel?: string;
   repoRootOverride: string;
   notebooklmBinOverride: string;
   notebooksCache: NlmNotebook[];
@@ -32,7 +36,10 @@ const DEFAULT_SETTINGS: GuideSettings = {
   provider: "claude-code",
   claudeBinOverride: "",
   codexBinOverride: "",
-  codexModel: "",
+  claudeRankingModel: "haiku",
+  claudeSmartModel: "sonnet",
+  codexRankingModel: "auto",
+  codexSmartModel: "auto",
   repoRootOverride: "",
   notebooklmBinOverride: "",
   notebooksCache: [],
@@ -95,7 +102,11 @@ export default class GuidePlugin extends Plugin {
   }
 
   async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const loaded = (await this.loadData()) || {};
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
+    if (!this.settings.codexSmartModel && typeof this.settings.codexModel === "string") {
+      this.settings.codexSmartModel = this.settings.codexModel || "auto";
+    }
   }
 
   async saveSettings() {
@@ -183,6 +194,15 @@ export default class GuidePlugin extends Plugin {
     ].filter(Boolean);
     env.PATH = pathParts.join(path.delimiter);
     if (this.notebooklmPath) env.NOTEBOOKLM_BIN = this.notebooklmPath;
+    if (this.claudePath) env.CLAUDE_BIN = this.claudePath;
+    if (this.codexPath) env.CODEX_BIN = this.codexPath;
+    if (this.settings.provider === "codex-cli") {
+      env.GUIDE_PROVIDER = "codex";
+      env.SOURCE_RANK_MODEL = this.settings.codexRankingModel || "auto";
+    } else {
+      env.GUIDE_PROVIDER = "claude";
+      env.SOURCE_RANK_MODEL = this.settings.claudeRankingModel || "haiku";
+    }
     return env;
   }
 }
@@ -285,16 +305,57 @@ class GuideSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }));
 
-    new Setting(containerEl)
-      .setName("Codex model")
-      .setDesc("Необязательно. Пусто = модель из конфигурации Codex CLI.")
-      .addText((t) => t
-        .setPlaceholder("например gpt-5.4")
-        .setValue(this.plugin.settings.codexModel)
-        .onChange(async (v) => {
-          this.plugin.settings.codexModel = v.trim();
-          await this.plugin.saveSettings();
-        }));
+    const codexModels = codexModelOptions(this.plugin.codexPath);
+    if (this.plugin.settings.provider === "codex-cli") {
+      new Setting(containerEl)
+        .setName("Ranking model")
+        .setDesc("Дешёвая модель для выбора источников NLM. Только доступные модели текущего Codex CLI.")
+        .addDropdown((d) => {
+          for (const model of codexModels) d.addOption(model, modelLabel(model));
+          d.setValue(codexModels.includes(this.plugin.settings.codexRankingModel) ? this.plugin.settings.codexRankingModel : "auto");
+          d.onChange(async (v) => {
+            this.plugin.settings.codexRankingModel = v;
+            await this.plugin.saveSettings();
+          });
+        });
+
+      new Setting(containerEl)
+        .setName("Smart model")
+        .setDesc("Модель для обычных команд агента: learn, quiz, finalize и других задач, где нужно думать.")
+        .addDropdown((d) => {
+          for (const model of codexModels) d.addOption(model, modelLabel(model));
+          d.setValue(codexModels.includes(this.plugin.settings.codexSmartModel) ? this.plugin.settings.codexSmartModel : "auto");
+          d.onChange(async (v) => {
+            this.plugin.settings.codexSmartModel = v;
+            await this.plugin.saveSettings();
+          });
+        });
+    } else {
+      new Setting(containerEl)
+        .setName("Ranking model")
+        .setDesc("Дешёвая модель для выбора источников NLM.")
+        .addDropdown((d) => d
+          .addOption("haiku", "Haiku")
+          .addOption("sonnet", "Sonnet")
+          .addOption("default", "Claude default")
+          .setValue(["haiku", "sonnet", "default"].includes(this.plugin.settings.claudeRankingModel) ? this.plugin.settings.claudeRankingModel : "haiku")
+          .onChange(async (v) => {
+            this.plugin.settings.claudeRankingModel = v;
+            await this.plugin.saveSettings();
+          }));
+
+      new Setting(containerEl)
+        .setName("Smart model")
+        .setDesc("Модель для обычных команд агента: learn, quiz, finalize и других задач, где нужно думать.")
+        .addDropdown((d) => d
+          .addOption("sonnet", "Sonnet")
+          .addOption("default", "Claude default")
+          .setValue(["sonnet", "default"].includes(this.plugin.settings.claudeSmartModel) ? this.plugin.settings.claudeSmartModel : "sonnet")
+          .onChange(async (v) => {
+            this.plugin.settings.claudeSmartModel = v;
+            await this.plugin.saveSettings();
+          }));
+    }
 
     containerEl.createEl("p", {
       text: "Команды плагина появятся в Cmd+P (поиск \"Guide:\"). Claude Code и Codex CLI держат live-сессии; Stop завершает текущий процесс.",
@@ -514,4 +575,26 @@ class GuideSettingTab extends PluginSettingTab {
     renderText("interview_persona", "Persona (default)", "senior FAANG hiring manager");
     renderText("interview_language", "Язык интервью", "пусто = берём общий");
   }
+}
+
+function codexModelOptions(codexPath: string | null): string[] {
+  const fallback = ["auto"];
+  if (!codexPath) return fallback;
+  try {
+    const res = spawnSync(codexPath, ["debug", "models"], { encoding: "utf8", timeout: 5000 });
+    if (res.status !== 0) return fallback;
+    const match = (res.stdout || "").match(/\{[\s\S]*\}/);
+    if (!match) return fallback;
+    const payload = JSON.parse(match[0]);
+    const slugs = Array.isArray(payload.models)
+      ? payload.models.map((m: any) => typeof m?.slug === "string" ? m.slug : "").filter(Boolean)
+      : [];
+    return Array.from(new Set(["auto", ...slugs]));
+  } catch {
+    return fallback;
+  }
+}
+
+function modelLabel(model: string): string {
+  return model === "auto" ? "Auto" : model;
 }

@@ -403,8 +403,9 @@ export class GuideView extends ItemView {
     this.session = createGuideSession({
       provider: this.plugin.settings.provider,
       claudePath: this.plugin.claudePath,
+      claudeModel: this.plugin.settings.claudeSmartModel === "default" ? "" : this.plugin.settings.claudeSmartModel,
       codexPath: this.plugin.codexPath,
-      codexModel: this.plugin.settings.codexModel,
+      codexModel: this.plugin.settings.codexSmartModel === "auto" ? "" : this.plugin.settings.codexSmartModel,
       codexSandbox: codexSandboxForPrompt(prompt),
       repoRoot,
       prompt,
@@ -888,8 +889,9 @@ export class GuideView extends ItemView {
     this.session = createGuideSession({
       provider: this.plugin.settings.provider,
       claudePath: this.plugin.claudePath,
+      claudeModel: this.plugin.settings.claudeSmartModel === "default" ? "" : this.plugin.settings.claudeSmartModel,
       codexPath: this.plugin.codexPath,
-      codexModel: this.plugin.settings.codexModel,
+      codexModel: this.plugin.settings.codexSmartModel === "auto" ? "" : this.plugin.settings.codexSmartModel,
       codexSandbox: codexSandboxForPrompt(prompt),
       repoRoot,
       prompt,

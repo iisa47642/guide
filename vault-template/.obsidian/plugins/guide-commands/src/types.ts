@@ -19,6 +19,7 @@ export interface GuideSessionOptions {
   prompt: string;
   repoRoot: string;
   claudePath?: string | null;
+  claudeModel?: string;
   codexPath?: string | null;
   codexModel?: string;
   codexSandbox?: "workspace-write" | "danger-full-access";

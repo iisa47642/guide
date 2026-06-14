@@ -200,6 +200,32 @@ export const GUIDE_COMMANDS: GuideCommand[] = [
     buildPrompt: () => `/nlm-recover`,
   },
   {
+    id: "guide-nlm-discover",
+    name: "Guide: Discover NLM sources",
+    slashCommand: "/nlm-discover",
+    icon: "compass",
+    needsActiveFile: false,
+    description: "Собрать YouTube/docs источники в реестр NLM по area",
+    group: "system",
+    buildPrompt: ({ extraArgs }) => {
+      const area = extraArgs?.area?.trim();
+      return area ? `/nlm-discover area=${argValue(area)}` : `/nlm-discover`;
+    },
+  },
+  {
+    id: "guide-nlm-seed",
+    name: "Guide: Seed NLM sources",
+    slashCommand: "/nlm-seed",
+    icon: "upload-cloud",
+    needsActiveFile: false,
+    description: "Залить queued источники из реестра в NotebookLM",
+    group: "system",
+    buildPrompt: ({ extraArgs }) => {
+      const area = extraArgs?.area?.trim();
+      return area ? `/nlm-seed area=${argValue(area)}` : `/nlm-seed`;
+    },
+  },
+  {
     id: "guide-nlm-finalize",
     name: "Guide: Finalize NLM jobs",
     slashCommand: "/nlm-finalize",
