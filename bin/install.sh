@@ -1,88 +1,164 @@
 #!/usr/bin/env bash
-# Проверка окружения и подсказки по настройке Obsidian-only режима.
-# Использование: bin/install.sh
+# Setup checker и инициализатор vault/плагина.
+#
+# Идемпотентно: повторный запуск ничего не ломает, ничего не перезаписывает
+# без --force.
+#
+# Что делает:
+#   1. Проверяет в PATH: claude / codex / notebooklm / python3.
+#   2. Создаёт vault/ копией vault-template/ если vault ещё не существует.
+#   3. Копирует Obsidian-плагин guide-commands в vault/.obsidian/plugins/.
+#   4. chmod +x на bin/*.sh.
+#   5. Печатает что осталось сделать руками в Obsidian.
 
-set -euo pipefail
+set -u
 
-REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VAULT="$REPO_ROOT/vault"
 TEMPLATE="$REPO_ROOT/vault-template"
+PLUGIN_NAME="guide-commands"
 
-ok()   { printf "  \033[32mOK\033[0m  %s\n" "$1"; }
-warn() { printf "  \033[33m??\033[0m  %s\n" "$1"; }
-fail() { printf "  \033[31mFAIL\033[0m %s\n" "$1"; }
+FORCE=0
+for arg in "$@"; do
+    case "$arg" in
+        --force) FORCE=1 ;;
+        -h|--help)
+            sed -n '1,14p' "$0" | sed 's/^# \{0,1\}//'
+            exit 0 ;;
+        *)
+            echo "unknown arg: $arg (use --help)" >&2
+            exit 2 ;;
+    esac
+done
 
-echo
-echo "guide — проверка окружения"
-echo "=========================="
-echo
+ok()      { printf "  \033[32m[ok]\033[0m    %s\n" "$*"; }
+missing() { printf "  \033[33m[--]\033[0m    %s\n" "$*"; }
+warn()    { printf "  \033[33m[!]\033[0m     %s\n" "$*"; }
+done_()   { printf "  \033[32m[done]\033[0m  %s\n" "$*"; }
+skip()    { printf "  \033[2m[skip]\033[0m  %s\n" "$*"; }
 
-# 1. claude CLI -------------------------------------------------------------
-# Используем locate_claude из _common.sh — тот же поиск, что и в скриптах.
-# shellcheck disable=SC1091
-source "$REPO_ROOT/bin/_common.sh"
+section() { printf "\n== %s ==\n" "$*"; }
 
-CLAUDE_PATH="$(locate_claude || true)"
-if [ -n "$CLAUDE_PATH" ]; then
-    CLAUDE_VER="$("$CLAUDE_PATH" --version 2>/dev/null | head -n1 || echo unknown)"
-    ok "claude CLI найден: $CLAUDE_PATH ($CLAUDE_VER)"
+printf "\nguide — setup checker\n=====================\n"
+
+# ---- 1. Checks --------------------------------------------------------------
+
+section "Зависимости в PATH"
+
+HAS_CLAUDE=0
+HAS_CODEX=0
+
+if command -v claude >/dev/null 2>&1; then
+    ok "claude: $(command -v claude) ($(claude --version 2>/dev/null | head -n1))"
+    HAS_CLAUDE=1
 else
-    fail "claude CLI не найден"
-    echo "       Искал в: \$CLAUDE_BIN, PATH, /opt/homebrew/bin, /usr/local/bin,"
-    echo "       ~/.claude/local, ~/.npm-global/bin, ~/.npm/global/bin, ~/.volta/bin"
-    echo "       Установи: https://docs.claude.com/en/docs/claude-code/quickstart"
-    echo "       Или задай CLAUDE_BIN=/path/to/claude в окружении Shell Commands."
+    missing "claude (Claude Code CLI). https://docs.claude.com/claude-code"
 fi
 
-# 2. vault инициализирован --------------------------------------------------
-if [ -d "$VAULT/00_профиль" ] && [ -f "$VAULT/00_профиль/profile.md" ]; then
-    ok "vault инициализирован: $VAULT"
-elif [ -d "$TEMPLATE/00_профиль" ]; then
-    warn "vault не инициализирован, но template есть"
-    echo "       Запусти: mkdir -p \"$VAULT\" && cp -R \"$TEMPLATE\"/* \"$VAULT\"/"
+if command -v codex >/dev/null 2>&1; then
+    ok "codex: $(command -v codex)"
+    HAS_CODEX=1
 else
-    fail "vault-template отсутствует — репо повреждён"
+    missing "codex (OpenAI Codex CLI). https://developers.openai.com/codex/cli"
 fi
 
-# 3. headless skill ---------------------------------------------------------
-if [ -f "$REPO_ROOT/.claude/skills/headless/SKILL.md" ]; then
-    ok "headless skill на месте"
-else
-    fail "headless skill не найден (.claude/skills/headless/SKILL.md)"
+if [ "$HAS_CLAUDE" -eq 0 ] && [ "$HAS_CODEX" -eq 0 ]; then
+    warn "ни claude, ни codex не найдены. Поставь хотя бы один — без runtime агент не запустится."
 fi
 
-# 4. права на скрипты -------------------------------------------------------
-NON_EXEC=$(find "$REPO_ROOT/bin" -name '*.sh' ! -perm -u+x 2>/dev/null | wc -l | tr -d ' ')
-if [ "$NON_EXEC" = "0" ]; then
-    ok "bin/*.sh исполняемые"
+if command -v notebooklm >/dev/null 2>&1; then
+    ok "notebooklm: $(command -v notebooklm)"
 else
-    warn "$NON_EXEC скриптов в bin/ не исполняемые"
-    echo "       Запусти: chmod +x \"$REPO_ROOT\"/bin/*.sh"
+    missing "notebooklm (опционально, для /podcast /video /slide-deck /infographic /find /mock-interview):"
+    printf "          brew install pipx && pipx install 'notebooklm-py[browser]' && notebooklm login\n"
 fi
 
-echo
-echo "Следующие шаги для Obsidian-only UX:"
-echo
-echo "  1. Open folder as vault → $VAULT"
-echo "  2. Settings → Community plugins → Browse:"
-echo "     - Dataview (обязательно)"
-echo "     - Shell Commands by Taitava (для запуска bin/-скриптов из Cmd+P)"
-echo "  3. В Shell Commands добавь команды (по одной на каждый скрипт), пример:"
-echo
-echo "       Alias:    Guide: Quiz current note"
-echo "       Shell:    $REPO_ROOT/bin/quiz.sh \"{{file_basename}}\""
-echo "       Output:   Notification balloon"
-echo
-echo "  4. Аналогично для всех bin/*.sh:"
-echo "     ежедневное: today, log"
-echo "     учебный цикл: grade, learn, review, atomic, reset, project, add-area, decompose"
-echo "     NLM-артефакты: podcast, video, slide-deck, infographic, find, mock-interview"
-echo
-echo "  5. (Опционально) назначь hotkeys в Settings → Hotkeys → Shell Commands:"
-echo "       Cmd+Shift+Q → Guide: Quiz"
-echo "       Cmd+Shift+G → Guide: Grade"
-echo
-echo "Альтернатива — Phase B уже реализована: свой плагин guide-commands в"
-echo "vault-template/.obsidian/plugins/guide-commands/. Sidebar Guide с кнопками,"
-echo "live-сессии Claude/Codex, интерактивные диалоги. См. README раздел 'Phase B'."
-echo
+if command -v python3 >/dev/null 2>&1; then
+    ok "python3: $(command -v python3) ($(python3 --version 2>&1))"
+else
+    warn "python3 не найден. Нужен для bin/_nlm_select_sources.py и других утилит."
+fi
+
+# ---- 2. Vault init ----------------------------------------------------------
+
+section "Vault"
+
+if [ -d "$VAULT" ]; then
+    ok "vault уже существует: $VAULT"
+else
+    if [ ! -d "$TEMPLATE" ]; then
+        warn "vault-template отсутствует, не могу инициализировать. Проверь клон репо."
+    else
+        cp -R "$TEMPLATE" "$VAULT"
+        done_ "vault создан из vault-template: $VAULT"
+    fi
+fi
+
+# ---- 3. Plugin --------------------------------------------------------------
+
+section "Obsidian-плагин Guide"
+
+PLUGIN_SRC="$TEMPLATE/.obsidian/plugins/$PLUGIN_NAME"
+PLUGIN_DST_DIR="$VAULT/.obsidian/plugins"
+PLUGIN_DST="$PLUGIN_DST_DIR/$PLUGIN_NAME"
+
+if [ ! -d "$PLUGIN_SRC" ]; then
+    warn "плагин в template отсутствует: $PLUGIN_SRC"
+elif [ ! -f "$PLUGIN_SRC/main.js" ]; then
+    warn "плагин не собран (нет main.js)."
+    printf "          Собрать: cd %s && npm install && npm run build\n" "$PLUGIN_SRC"
+elif [ ! -d "$VAULT" ]; then
+    skip "vault ещё не создан, плагин копировать некуда"
+elif [ -d "$PLUGIN_DST" ] && [ "$FORCE" -eq 0 ]; then
+    ok "плагин уже установлен: $PLUGIN_DST (для перезаписи: --force)"
+else
+    mkdir -p "$PLUGIN_DST_DIR"
+    [ -d "$PLUGIN_DST" ] && rm -rf "$PLUGIN_DST"
+    if command -v rsync >/dev/null 2>&1; then
+        rsync -a --exclude=node_modules --exclude=.git "$PLUGIN_SRC/" "$PLUGIN_DST/"
+    else
+        cp -R "$PLUGIN_SRC" "$PLUGIN_DST"
+        rm -rf "$PLUGIN_DST/node_modules" "$PLUGIN_DST/.git" 2>/dev/null || true
+    fi
+    done_ "плагин установлен: $PLUGIN_DST"
+fi
+
+# ---- 4. chmod ---------------------------------------------------------------
+
+section "Права на bin/*.sh"
+
+CHMOD_COUNT=0
+for f in "$REPO_ROOT/bin"/*.sh; do
+    [ -f "$f" ] || continue
+    if [ ! -x "$f" ]; then
+        chmod +x "$f"
+        CHMOD_COUNT=$((CHMOD_COUNT + 1))
+    fi
+done
+if [ "$CHMOD_COUNT" -gt 0 ]; then
+    done_ "chmod +x применён к $CHMOD_COUNT скрипту/ам"
+else
+    ok "все bin/*.sh уже исполняемые"
+fi
+
+# ---- 5. Manual next steps ---------------------------------------------------
+
+section "Что осталось руками"
+
+cat <<EOF
+  1. Открой Obsidian → Open folder as vault → выбери:
+        $VAULT
+  2. Settings → Core plugins → включи Dataview.
+  3. Settings → Community plugins → разреши сторонние плагины → найди Guide → включи.
+  4. Settings → Guide:
+        - Provider: claude или codex.
+        - Путь к CLI (если автоопределение не нашло).
+        - Модели для ранжирования и обычных операций (опционально).
+  5. Заполни профиль:
+        $VAULT/00_профиль/profile.md
+        $VAULT/00_профиль/areas.md
+  6. Для NLM-фич: заполни notebook_id'ы в
+        $VAULT/00_профиль/nlm.md
+
+Дальше: в Obsidian Cmd+P → набери "Guide:" → /today.
+EOF
