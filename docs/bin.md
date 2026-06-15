@@ -130,7 +130,7 @@ Caller (любой `nlm-*.sh`) собирает stdout в `NLM_SELECTED_SOURCES`
 4. `notebooklm download <тип>` → файл в `vault/_медиа/<тип>/<тема>.<ext>`.
 5. Обновляет frontmatter темы: `nlm_<тип>_status: ready`, `_path`, `_generated_at`.
 6. Дописывает в заметку темы секцию `## Аудио (NLM)` / `## Видео (NLM)` / etc с embed-плеером.
-7. Помечает job `status: ready, finalized: false` → ждёт агентной финализации.
+7. Помечает job `status: ready`.
 
 ### `nlm-find.sh`
 Синхронный grounded chat. Stage-1 ранкер → `notebooklm ask --json --new --yes -n <nb> -s <id> ...` → парсинг ответа и references → markdown с цитатами.
@@ -200,4 +200,4 @@ flowchart LR
     Agent -->|читает / пишет| Vault
 ```
 
-Логика: bin/-скрипты это публичный CLI движка. Плагин знает про них и зовёт где нужно (recover, finalize), но в основном пускает Agent runtime, который сам берёт инициативу.
+Логика: bin/-скрипты это публичный CLI движка. Плагин знает про них и зовёт где нужно (например, recover каждую минуту), но в основном пускает Agent runtime, который сам берёт инициативу.

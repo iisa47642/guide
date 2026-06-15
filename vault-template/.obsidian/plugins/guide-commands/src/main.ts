@@ -170,14 +170,6 @@ export default class GuidePlugin extends Plugin {
       if (res.status !== 0 && reason === "manual") {
         new Notice(`NLM recover failed: ${(res.stderr || res.stdout || "").split("\n")[0]}`);
       }
-      if (res.status === 0) {
-        const leaf = this.app.workspace.getLeavesOfType(GUIDE_VIEW_TYPE)[0];
-        let view = leaf?.view instanceof GuideView ? leaf.view : null;
-        if (!view && this.isConfigured() && hasReadyNlmJob(this.repoRoot)) {
-          view = await this.activateView();
-        }
-        if (view) void view.maybeFinalizeReadyNlmJob(reason);
-      }
     } finally {
       this.nlmMaintenanceRunning = false;
     }
@@ -209,46 +201,6 @@ export default class GuidePlugin extends Plugin {
 
 function safeExists(file: string): boolean {
   try { return fs.existsSync(file); } catch { return false; }
-}
-
-function hasReadyNlmJob(repoRoot: string): boolean {
-  const jobsDir = path.join(repoRoot, "vault", "70_jobs");
-  if (!safeExists(jobsDir)) return false;
-  try {
-    for (const name of fs.readdirSync(jobsDir)) {
-      if (!name.endsWith(".md")) continue;
-      const fields = readFrontmatterFields(path.join(jobsDir, name));
-      if (fields.status === "ready" && fields.finalized !== "true") return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
-}
-
-function readFrontmatterFields(file: string): Record<string, string> {
-  try {
-    const text = fs.readFileSync(file, "utf8");
-    const match = text.match(/^---\n([\s\S]*?)\n---\n/);
-    if (!match) return {};
-    const fields: Record<string, string> = {};
-    for (const line of match[1].split("\n")) {
-      const m = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-      if (!m) continue;
-      fields[m[1]] = stripYamlScalar(m[2]);
-    }
-    return fields;
-  } catch {
-    return {};
-  }
-}
-
-function stripYamlScalar(value: string): string {
-  const trimmed = value.trim();
-  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
-    return trimmed.slice(1, -1);
-  }
-  return trimmed;
 }
 
 class GuideSettingTab extends PluginSettingTab {
@@ -321,7 +273,7 @@ class GuideSettingTab extends PluginSettingTab {
 
       new Setting(containerEl)
         .setName("Smart model")
-        .setDesc("Модель для обычных команд агента: learn, quiz, finalize и других задач, где нужно думать.")
+        .setDesc("Модель для обычных команд агента: learn, quiz, grade и других задач, где нужно думать.")
         .addDropdown((d) => {
           for (const model of codexModels) d.addOption(model, modelLabel(model));
           d.setValue(codexModels.includes(this.plugin.settings.codexSmartModel) ? this.plugin.settings.codexSmartModel : "auto");
@@ -346,7 +298,7 @@ class GuideSettingTab extends PluginSettingTab {
 
       new Setting(containerEl)
         .setName("Smart model")
-        .setDesc("Модель для обычных команд агента: learn, quiz, finalize и других задач, где нужно думать.")
+        .setDesc("Модель для обычных команд агента: learn, quiz, grade и других задач, где нужно думать.")
         .addDropdown((d) => d
           .addOption("sonnet", "Sonnet")
           .addOption("default", "Claude default")

@@ -12,6 +12,7 @@ export const GUIDE_COMMANDS: GuideCommand[] = [
     icon: "sunrise",
     needsActiveFile: false,
     description: "Утренний focus: что просрочено, что слушать, что делать",
+    group: "daily",
     buildPrompt: () => `/today`,
   },
   {
@@ -187,55 +188,6 @@ export const GUIDE_COMMANDS: GuideCommand[] = [
     buildPrompt: ({ extraArgs }) => {
       const text = extraArgs?.text?.trim();
       return text ? `/log ${text}` : `/log`;
-    },
-  },
-  {
-    id: "guide-nlm-recover",
-    name: "Guide: Recover NLM media",
-    slashCommand: "/nlm-recover",
-    icon: "refresh-cw",
-    needsActiveFile: false,
-    description: "Синхронизировать frontmatter и NLM-секции по уже скачанным медиа",
-    group: "system",
-    buildPrompt: () => `/nlm-recover`,
-  },
-  {
-    id: "guide-nlm-discover",
-    name: "Guide: Discover NLM sources",
-    slashCommand: "/nlm-discover",
-    icon: "compass",
-    needsActiveFile: false,
-    description: "Собрать YouTube/docs источники в реестр NLM по area",
-    group: "system",
-    buildPrompt: ({ extraArgs }) => {
-      const area = extraArgs?.area?.trim();
-      return area ? `/nlm-discover area=${argValue(area)}` : `/nlm-discover`;
-    },
-  },
-  {
-    id: "guide-nlm-seed",
-    name: "Guide: Seed NLM sources",
-    slashCommand: "/nlm-seed",
-    icon: "upload-cloud",
-    needsActiveFile: false,
-    description: "Залить queued источники из реестра в NotebookLM",
-    group: "system",
-    buildPrompt: ({ extraArgs }) => {
-      const area = extraArgs?.area?.trim();
-      return area ? `/nlm-seed area=${argValue(area)}` : `/nlm-seed`;
-    },
-  },
-  {
-    id: "guide-nlm-finalize",
-    name: "Guide: Finalize NLM jobs",
-    slashCommand: "/nlm-finalize",
-    icon: "wand-sparkles",
-    needsActiveFile: false,
-    description: "Агентно довести готовый NLM-job: обновить заметку темы и закрыть job",
-    group: "system",
-    buildPrompt: ({ extraArgs }) => {
-      const job = extraArgs?.job?.trim();
-      return job ? `/nlm-finalize ${argValue(job)}` : `/nlm-finalize`;
     },
   },
   {

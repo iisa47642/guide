@@ -29,7 +29,6 @@ flowchart TB
         Info[infographic]
         Find[find]
         Mock[mock-interview]
-        Finalize[nlm-finalize]
     end
     subgraph Admin[Администрирование]
         Reset[reset]
@@ -121,9 +120,6 @@ Grounded chat по NLM-библиотеке области. Синхронный
 Многоходовое mock-собеседование через NotebookLM. Persona настраивается в `nlm.md`. Заземлено на корпус area-notebook'а.
 
 **Вход:** `area=X`. **Режим:** live-сессия плагина.
-
-### `nlm-finalize`
-Короткая агентная финализация после завершения NLM-worker'а. Улучшает NLM-секцию заметки темы (например, добавляет ключевые тезисы из аудио), помечает job `finalized: true`. Запускается плагином автоматически когда recover находит ready+unfinalized job, или вручную через Cmd+P.
 
 ## Группа 4: Администрирование
 

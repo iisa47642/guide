@@ -140,7 +140,7 @@ sequenceDiagram
     Note over W,N: 10-30 минут
     N-->>W: mp3
     W->>V: качает mp3 в _медиа/аудио/<br/>обновляет frontmatter: ready<br/>дописывает секцию ## Аудио (NLM)
-    Note over P: периодический /nlm-recover<br/>+ /nlm-finalize если job ready
+    Note over P: периодический /nlm-recover<br/>синхронизирует фронтматтер
 ```
 
 ## Что даёт
@@ -323,7 +323,6 @@ Skill `headless` запрещает интерактив (`AskUserQuestion` и �
 | Guide: Video for topic | Video overview по теме через NotebookLM (фоном) |
 | Guide: Ask library | Grounded chat по NLM-библиотеке с цитатами |
 | Guide: Recover NLM media | Синхронизировать frontmatter и NLM-секции по скачанным медиа |
-| Guide: Finalize NLM jobs | Агентно довести готовые NLM jobs после генерации |
 | Guide: Mock interview... | Persona-driven mock интервью по любой настроенной области |
 | Guide: Slides for topic | Slide deck (PDF) по теме через NotebookLM |
 | Guide: Infographic for topic | Инфографика (PNG one-pager) по теме через NotebookLM |
@@ -372,8 +371,7 @@ npm run dev   # watch-режим
 | `/mock-interview area=X` | Многоходовый mock-собес, persona настраивается в nlm.md |
 | `/slide-deck [[тема]]` | Slide deck (PDF) с embed в заметку темы |
 | `/infographic [[тема]]` | Инфографика (PNG) с inline-картинкой в заметке темы |
-| `bin/nlm-recover.sh [тема]` | Восстанавливает frontmatter и NLM-секции по уже скачанным медиа |
-| `/nlm-finalize [job]` | Агентно финализирует готовый NLM job из `vault/70_jobs` |
+| `bin/nlm-recover.sh [тема]` | Восстанавливает frontmatter и NLM-секции по уже скачанным медиа (запускается плагином автоматически, ручной запуск опционален) |
 
 ## Ежедневная рутина
 
@@ -381,8 +379,8 @@ npm run dev   # watch-режим
 2. Внесистемную активность фиксируй через `/log <текст>`, можно с `[[ссылками]]`.
 3. `/grade`, `/review`, `/podcast`, `/video`, `/slide-deck`, `/infographic` и `/find` дописывают события в журнал автоматически.
 4. Дашборд `vault/_дашборды/неделя.md` собирает активность за последние 7 дней через Dataview.
-5. Если NLM сгенерировал файл, но заметка не обновилась, запусти `Guide: Recover NLM media` или `bin/nlm-recover.sh "<тема>"`.
-6. Когда NLM job готов, плагин сам откроет Guide-панель, доведёт секцию темы через Claude/Codex и пометит job `finalized: true`. Вручную можно запустить `Guide: Finalize NLM jobs`.
+5. Если NLM сгенерировал файл, но заметка не обновилась, запусти `bin/nlm-recover.sh "<тема>"` из терминала.
+6. Когда NLM job готов, плагин в фоновом recover-тике обновит фронтматтер заметки и добавит embed-секцию.
 
 ## Модель прогресса
 
@@ -496,7 +494,7 @@ bin/nlm-seed.sh --all
 - Поля во фронтматтере темы: `nlm_audio_status` / `nlm_video_status`, `_path`, `_generated_at`, `_listened` / `_watched`
 - После генерации в заметку темы автоматически добавляется секция `## Аудио (NLM)` или `## Видео (NLM)` с embed-плеером Obsidian (`![[...]]`).
 
-Долгие NLM-команды в плагине запускаются локальным worker-ом вне sandbox агента, чтобы NotebookLM не падал из-за сетевых ограничений Claude/Codex. Агент остаётся в цепочке: worker создаёт durable job, recover чинит состояние по скачанным файлам, а `/nlm-finalize` через Claude/Codex доводит заметку темы после готовности медиа.
+Долгие NLM-команды в плагине запускаются локальным worker-ом вне sandbox агента, чтобы NotebookLM не падал из-за сетевых ограничений Claude/Codex. Worker создаёт durable job и скачивает файл, recover чинит состояние по скачанным файлам в плагин-fone.
 
 Весь vault уже в gitignore целиком, отдельно ничего добавлять не нужно.
 

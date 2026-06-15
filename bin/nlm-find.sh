@@ -27,6 +27,7 @@ if [ -z "$NOTEBOOK_ID" ]; then
     exit 1
 fi
 
+export NOTEBOOKLM_BIN="$NOTEBOOKLM"
 SELECTED_OUTPUT="$(nlm_select_sources "$NOTEBOOK_ID" "$QUERY" "find" "$LOG_FILE")" || {
     echo "error: source selection failed. See $LOG_FILE" >&2
     exit 1
@@ -36,17 +37,27 @@ while IFS= read -r source_id; do
     [ -n "$source_id" ] && SOURCE_ARGS+=("-s" "$source_id")
 done <<< "$SELECTED_OUTPUT"
 
-RAW_JSON="$("$NOTEBOOKLM" ask --json --new --yes -n "$NOTEBOOK_ID" "${SOURCE_ARGS[@]}" "$QUERY" 2>>"$LOG_FILE")" || {
-    echo "error: notebooklm ask failed. See $LOG_FILE" >&2
-    exit 1
-}
+if [ "${#SOURCE_ARGS[@]}" -gt 0 ]; then
+    RAW_JSON="$("$NOTEBOOKLM" ask --json --new --yes -n "$NOTEBOOK_ID" "${SOURCE_ARGS[@]}" "$QUERY" 2>>"$LOG_FILE")" || {
+        echo "error: notebooklm ask failed. See $LOG_FILE" >&2
+        exit 1
+    }
+else
+    RAW_JSON="$("$NOTEBOOKLM" ask --json --new --yes -n "$NOTEBOOK_ID" "$QUERY" 2>>"$LOG_FILE")" || {
+        echo "error: notebooklm ask failed. See $LOG_FILE" >&2
+        exit 1
+    }
+fi
 
 source "$(dirname "$0")/_journal_common.sh"
 journal_append_event "find" "-" "запрос: $(printf "%s" "$QUERY" | head -c 100)"
 
-python3 - <<PYEOF
-import sys, json
-raw = '''$RAW_JSON'''
+RAW_JSON_ENV="$RAW_JSON" python3 - <<'PYEOF'
+import os
+import sys
+import json
+
+raw = os.environ.get("RAW_JSON_ENV", "")
 try:
     data = json.loads(raw)
 except Exception as e:

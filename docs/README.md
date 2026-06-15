@@ -12,7 +12,7 @@
 | [skills.md](./skills.md) | Все 22 skills: что делает каждый, какие у него входы/выходы, граф зависимостей. |
 | [bin.md](./bin.md) | Все bash-скрипты и python-утилиты в `bin/`. Headless mode, NLM-workers, общие хелперы. |
 | [plugin.md](./plugin.md) | Obsidian-плагин `guide-commands`: модули, runtime-сессии, маппинг areas → notebook'и. |
-| [nlm.md](./nlm.md) | Durable flow для долгих NLM-артефактов: worker → recover → finalize. |
+| [nlm.md](./nlm.md) | Durable flow для долгих NLM-артефактов: worker → recover. |
 
 ## Уровни понимания
 

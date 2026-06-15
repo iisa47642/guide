@@ -26,9 +26,13 @@ import sys
 from typing import Dict, List
 
 
+def notebooklm_cmd() -> str:
+    return os.environ.get("NOTEBOOKLM_BIN") or "notebooklm"
+
+
 def list_sources(notebook_id: str, timeout: int = 60) -> List[Dict]:
     r = subprocess.run(
-        ["notebooklm", "source", "list", "-n", notebook_id, "--json"],
+        [notebooklm_cmd(), "source", "list", "-n", notebook_id, "--json"],
         capture_output=True, text=True, timeout=timeout,
     )
     if r.returncode != 0:
@@ -55,7 +59,7 @@ def extract_json_array(text: str) -> List[str]:
 
 def ask_nlm(notebook_id: str, prompt: str, timeout: int) -> str:
     r = subprocess.run(
-        ["notebooklm", "ask", "--json", "--new", "--yes", "-n", notebook_id, prompt],
+        [notebooklm_cmd(), "ask", "--json", "--new", "--yes", "-n", notebook_id, prompt],
         capture_output=True, text=True, timeout=timeout,
     )
     if r.returncode != 0:

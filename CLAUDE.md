@@ -47,7 +47,6 @@
 - **mock-interview** в `.claude/skills/mock-interview/SKILL.md`. Многоходовый mock-собес с настраиваемой persona (из `nlm.md`), заземлённый на корпус area-notebook'а. По команде `/mock-interview area=X`. Работает для любой области с заданным notebook_id.
 - **slide-deck** в `.claude/skills/slide-deck/SKILL.md`. Slide deck (PDF) по теме через NotebookLM. По команде `/slide-deck [[X]]`.
 - **infographic** в `.claude/skills/infographic/SKILL.md`. Инфографика (PNG) по теме через NotebookLM. По команде `/infographic [[X]]`.
-- **nlm-finalize** в `.claude/skills/nlm-finalize/SKILL.md`. Короткая агентная финализация готового NLM job: улучшает NLM-секцию темы и закрывает `vault/70_jobs/*.md`. По команде `/nlm-finalize [job]`.
 - **headless** в `.claude/skills/headless/SKILL.md`. Режим для `claude --print` через bin/-скрипты (Shell Commands fallback). Не зови напрямую — активируется bin/_common.sh.
 - **interactive** в `.claude/skills/interactive/SKILL.md`. Режим для Obsidian-плагина guide-commands. Stream-json + SendUserMessage. Активируется плагином автоматически.
 - **obsidian:*** в `.claude/skills/obsidian/`. Скопированы из marketplace (defuddle, json-canvas, obsidian-bases, obsidian-cli, obsidian-markdown). Используются при разработке плагина и операциях над vault через obsidian CLI.
@@ -97,7 +96,7 @@
 | `vault/_медиа/{аудио,видео,слайды,инфографика}/<тема>.{mp3,mp4,pdf,png}` | NLM-артефакты (embed-плеер в заметке темы) |
 | `vault/.nlm-logs/*.log` | Dev-логи NLM-запросов и генерации (исключены git'ом) |
 
-NLM-артефакты идут через durable flow: локальный worker создаёт job в `vault/70_jobs`, пишет dev-лог в `.nlm-logs`, скачивает файл в `_медиа`, `bin/nlm-recover.sh` восстанавливает frontmatter/секции по факту файлов, затем `/nlm-finalize` агентно доводит секцию темы и помечает job `finalized: true`. Obsidian-плагин запускает recover при старте и раз в минуту; если найден готовый unfinalized job, он открывает Guide-панель и запускает финализатор. Если Obsidian был закрыт или ноут ушёл в сон, recover можно запускать повторно, он идемпотентен.
+NLM-артефакты идут через durable flow: локальный worker создаёт job в `vault/70_jobs`, пишет dev-лог в `.nlm-logs`, скачивает файл в `_медиа`, `bin/nlm-recover.sh` восстанавливает frontmatter/секции по факту файлов. Obsidian-плагин запускает recover при старте и раз в минуту. Если Obsidian был закрыт или ноут ушёл в сон, recover можно запускать повторно, он идемпотентен.
 
 ## Что НЕ делать
 

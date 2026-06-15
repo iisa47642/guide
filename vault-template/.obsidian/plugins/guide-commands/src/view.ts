@@ -1,5 +1,5 @@
 import { ItemView, WorkspaceLeaf, setIcon, Notice, TFile } from "obsidian";
-import { spawn, spawnSync } from "node:child_process";
+import { ChildProcess, spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createGuideSession } from "./session-factory";
@@ -32,19 +32,26 @@ interface LocalForm {
   values: Record<string, string>;
 }
 
-interface NlmJobCandidate {
-  relativePath: string;
+interface MockInterviewState {
+  area: string;
+  conversationId: string;
+  requestToken: number;
 }
 
 // Sidebar-вид в правой панели. Чат, прогресс, поле ввода.
 // Один view на vault. Команды выполняются по очереди (queue или отказ).
 export class GuideView extends ItemView {
   private session: GuideSession | null = null;
+  private mockInterview: MockInterviewState | null = null;
   private currentCommand: GuideCommand | null = null;
   private startedAt = 0;
   private timerHandle: number | null = null;
+  private mockRequestSeq = 0;
+  private mockProcess: ChildProcess | null = null;
 
   // DOM refs
+  private controlsPanelEl!: HTMLElement;
+  private resizeHandleEl!: HTMLElement;
   private cmdBarEl!: HTMLElement;
   private headerEl!: HTMLElement;
   private headerTitleEl!: HTMLElement;
@@ -66,7 +73,6 @@ export class GuideView extends ItemView {
   private pendingQuestion: { message: string; options?: string[] } | null = null;
   private pendingForm: LocalForm | null = null;
   private acceptingFollowUp = false;
-  private lastNlmFinalizeAttempt = new Map<string, number>();
 
   constructor(leaf: WorkspaceLeaf, private plugin: GuidePlugin) {
     super(leaf);
@@ -82,36 +88,28 @@ export class GuideView extends ItemView {
     root.addClass("guide-view");
     this.commandButtons = [];
 
-    // Топ-бар: featured кнопка today + help-кнопка справа.
-    const topBar = root.createDiv({ cls: "guide-top-bar" });
+    this.controlsPanelEl = root.createDiv({ cls: "guide-controls-panel" });
 
-    const todayCmd = GUIDE_COMMANDS.find((cmd) => cmd.id === "guide-today");
-    if (todayCmd) {
-      const btn = topBar.createEl("button", { cls: "guide-cmd-btn guide-cmd-btn-primary" });
-      const iconEl = btn.createSpan({ cls: "guide-cmd-icon" });
-      setIcon(iconEl, todayCmd.icon);
-      btn.createSpan({ cls: "guide-cmd-label", text: "today" });
-      btn.setAttribute("title", todayCmd.description || todayCmd.name);
-      btn.setAttribute("aria-label", todayCmd.name);
-      btn.onclick = () => this.runCommand(todayCmd);
-      this.commandButtons.push(btn);
-    }
-
+    // Топ-бар: только help-кнопка справа.
+    const topBar = this.controlsPanelEl.createDiv({ cls: "guide-top-bar" });
     const helpBtn = topBar.createEl("button", { cls: "guide-help-btn", attr: { title: "Гайд по плагину" } });
     setIcon(helpBtn.createSpan({ cls: "guide-help-icon" }), "help-circle");
     helpBtn.onclick = () => this.toggleHelp();
 
-    // Группы команд. Внутри каждой группы — мелкие кнопки.
-    this.cmdBarEl = root.createDiv({ cls: "guide-cmd-bar" });
-    const groups: Array<{ key: string; title: string; hint: string }> = [
-      { key: "daily", title: "Ежедневное", hint: "Что делать сегодня" },
+    // Группы команд. Раскрывающиеся секции через native <details>.
+    this.cmdBarEl = this.controlsPanelEl.createDiv({ cls: "guide-cmd-bar" });
+    const groups: Array<{ key: string; title: string; hint: string; openDefault?: boolean }> = [
+      { key: "daily", title: "Ежедневное", hint: "Что делать сегодня", openDefault: true },
       { key: "knowledge", title: "Знания", hint: "Учить и проверять" },
       { key: "media", title: "Медиа NLM", hint: "Подкаст / видео / слайды / инфографика" },
       { key: "system", title: "Сервис", hint: "Настройка vault и восстановление" },
     ];
     for (const g of groups) {
-      const section = this.cmdBarEl.createDiv({ cls: "guide-cmd-group" });
-      const head = section.createDiv({ cls: "guide-cmd-group-head" });
+      const section = this.cmdBarEl.createEl("details", { cls: "guide-cmd-group" });
+      if (g.openDefault) section.setAttribute("open", "");
+      const head = section.createEl("summary", { cls: "guide-cmd-group-head" });
+      const chevron = head.createSpan({ cls: "guide-cmd-group-chevron" });
+      setIcon(chevron, "chevron-right");
       head.createSpan({ cls: "guide-cmd-group-title", text: g.title });
       head.createSpan({ cls: "guide-cmd-group-hint", text: g.hint });
       const body = section.createDiv({ cls: "guide-cmd-group-body" });
@@ -127,6 +125,18 @@ export class GuideView extends ItemView {
         this.commandButtons.push(btn);
       }
     }
+
+    this.resizeHandleEl = root.createDiv({
+      cls: "guide-panel-resizer",
+      attr: {
+        role: "separator",
+        "aria-orientation": "horizontal",
+        title: "Перетащи, чтобы изменить высоту области кнопок",
+      },
+    });
+    setIcon(this.resizeHandleEl.createSpan({ cls: "guide-panel-resizer-grip" }), "grip-horizontal");
+    this.resizeHandleEl.addEventListener("pointerdown", (e) => this.beginControlsResize(e));
+    this.resizeHandleEl.addEventListener("dblclick", () => this.resetControlsResize());
 
     // Шапка с состоянием активной операции.
     this.headerEl = root.createDiv({ cls: "guide-header" });
@@ -248,10 +258,8 @@ export class GuideView extends ItemView {
       },
       {
         title: "Сервис",
-        hint: "Настройка vault и восстановление.",
+        hint: "Настройка vault.",
         cmds: [
-          { slash: "/nlm-recover", desc: "Идемпотентный поиск скачанных медиа и подвязка к темам." },
-          { slash: "/nlm-finalize", desc: "Агентно доводит готовый NLM-job: улучшает секцию темы." },
           { slash: "/add-area", desc: "Добавить новую область знаний (одна форма)." },
           { slash: "/reset", desc: "Деструктивно очистить прогресс. Бэкап в .backups/." },
         ],
@@ -274,28 +282,8 @@ export class GuideView extends ItemView {
     const ul = tips.createEl("ul");
     ul.createEl("li", { text: "Settings → Guide → NotebookLM — provider, маппинг area → notebook, дефолты языка/формата для всех артефактов." });
     ul.createEl("li", { text: "Кнопки без активной темы используют контекст: какая заметка открыта в Obsidian." });
-    ul.createEl("li", { text: "Долгий NLM job в фоне → frontmatter темы получит status: ready, секция допишется. /nlm-recover поднимет сирот если ноут перезагрузили." });
+    ul.createEl("li", { text: "Долгий NLM job в фоне → frontmatter темы получит status: ready, секция допишется автоматически. Если ноут перезагрузили — recover в фоне подхватит при следующем тике." });
     ul.createEl("li", { text: "Reset не трогает профиль и areas, только прогресс и тесты. Бэкап автоматически." });
-  }
-
-  async maybeFinalizeReadyNlmJob(reason: "startup" | "interval" | "manual" = "manual") {
-    if (this.session || this.pendingForm || this.pendingQuestion) return;
-    if (!this.plugin.repoRoot || !this.plugin.isConfigured()) return;
-
-    const job = findReadyNlmJob(this.plugin.repoRoot);
-    if (!job) return;
-
-    const now = Date.now();
-    const lastAttempt = this.lastNlmFinalizeAttempt.get(job.relativePath) || 0;
-    if (reason !== "manual" && now - lastAttempt < 10 * 60 * 1000) return;
-    this.lastNlmFinalizeAttempt.set(job.relativePath, now);
-
-    const cmd = GUIDE_COMMANDS.find((c) => c.id === "guide-nlm-finalize");
-    if (!cmd) return;
-
-    this.clearMessages();
-    this.addSystemMessage("NLM media готово, запускаю агентную финализацию заметки");
-    await this.runWithPrompt(cmd, `/nlm-finalize "${job.relativePath}"`);
   }
 
   // ---------------------------------------------------------------------------
@@ -303,7 +291,7 @@ export class GuideView extends ItemView {
   // ---------------------------------------------------------------------------
 
   async runCommand(cmd: GuideCommand) {
-    if (this.session) {
+    if (this.session || this.mockInterview || this.pendingQuestion) {
       new Notice("Команда уже в работе. Дождись завершения или нажми Стоп.");
       return;
     }
@@ -613,6 +601,11 @@ export class GuideView extends ItemView {
     if (!form) return;
     this.pendingForm = null;
 
+    if (form.kind === "mock-interview") {
+      await this.runLocalMockInterview(form.cmd, form.values.area);
+      return;
+    }
+
     const prompt = form.cmd.buildPrompt({
       ...this.buildContext(form.cmd),
       extraArgs: form.values,
@@ -628,15 +621,19 @@ export class GuideView extends ItemView {
   }
 
   stopSession() {
-    if (this.session) {
-      this.session.stop();
+    const session = this.session;
+    if (session) {
+      session.stop();
       this.addSystemMessage("Остановлено пользователем");
     }
+    if (this.mockInterview || this.mockProcess) {
+      this.stopMockProcess();
+      this.addSystemMessage("Mock interview остановлен");
+    }
     if (this.pendingForm) {
-      this.pendingForm = null;
       this.addSystemMessage("Форма отменена");
     }
-    this.cleanupAfterSession();
+    this.forceIdleAfterStop();
   }
 
   private cleanupAfterSession() {
@@ -645,6 +642,7 @@ export class GuideView extends ItemView {
     if (!this.pendingQuestion && !this.pendingForm) this.currentCommand = null;
     this.acceptingFollowUp = false;
     this.stopTimer();
+    if (!this.mockInterview) this.mockProcess = null;
     this.headerSpinnerEl.style.display = "none";
     this.headerStopBtn.style.display = "none";
     if (this.pendingQuestion || this.pendingForm) {
@@ -659,7 +657,29 @@ export class GuideView extends ItemView {
       this.inputEl.value = "";
       this.inputEl.setAttr("placeholder", "Выбери команду наверху, чтобы начать");
     }
-    this.setCommandButtonsDisabled(Boolean(this.session || this.pendingQuestion || this.pendingForm));
+    this.setCommandButtonsDisabled(Boolean(this.session || this.mockInterview || this.pendingQuestion || this.pendingForm));
+  }
+
+  private forceIdleAfterStop() {
+    this.mockRequestSeq++;
+    this.session = null;
+    this.mockInterview = null;
+    this.mockProcess = null;
+    this.pendingQuestion = null;
+    this.pendingForm = null;
+    this.currentCommand = null;
+    this.acceptingFollowUp = false;
+    this.stopTimer();
+
+    this.headerSpinnerEl.style.display = "none";
+    this.headerStopBtn.style.display = "none";
+    this.headerStatusEl.setText("остановлено");
+    this.actionEl.style.display = "none";
+    this.inputAreaEl.addClass("disabled");
+    this.inputEl.disabled = true;
+    this.inputEl.value = "";
+    this.inputEl.setAttr("placeholder", "Выбери команду наверху, чтобы начать");
+    this.setCommandButtonsDisabled(false);
   }
 
   // ---------------------------------------------------------------------------
@@ -757,6 +777,11 @@ export class GuideView extends ItemView {
     const question = this.pendingQuestion?.message || "(вопрос)";
     this.addUserMessage(answer);
     this.pendingQuestion = null;
+
+    if (this.mockInterview) {
+      void this.continueLocalMockInterview(answer);
+      return;
+    }
 
     // Сначала пробуем multi-turn в том же процессе — provider продолжит с контекстом.
     if (this.session && this.session.isAlive()) {
@@ -1033,6 +1058,183 @@ export class GuideView extends ItemView {
     this.cleanupAfterSession();
   }
 
+  private async runLocalMockInterview(cmd: GuideCommand, area: string) {
+    const repoRoot = this.plugin.repoRoot;
+    if (!repoRoot) {
+      new Notice("Корень репо guide не найден. Открой Settings → Guide.");
+      return;
+    }
+
+    const script = path.join(repoRoot, "bin", "nlm-mock-interview.sh");
+    this.currentCommand = cmd;
+    this.clearMessages();
+    this.headerTitleEl.setText(cmd.name);
+    this.headerStatusEl.setText("старт mock");
+    this.headerSpinnerEl.style.display = "";
+    this.headerStopBtn.style.display = "";
+    this.actionEl.style.display = "";
+    this.actionTextEl.setText("Создаю NLM conversation…");
+    this.inputAreaEl.removeClass("disabled");
+    this.inputEl.disabled = true;
+    this.inputEl.setAttr("placeholder", "Ждём NotebookLM…");
+    this.setCommandButtonsDisabled(true);
+    this.addSystemMessage("Запускаю mock interview через NotebookLM");
+    this.addUserMessage(`/mock-interview area=${area}`);
+
+    if (!fs.existsSync(script)) {
+      this.addResultMessage({ status: "error", command: "mock-interview", message: "Скрипт не найден: bin/nlm-mock-interview.sh" });
+      this.cleanupAfterSession();
+      return;
+    }
+
+    const token = ++this.mockRequestSeq;
+    this.mockInterview = { area, conversationId: "", requestToken: token };
+    this.startedAt = Date.now();
+    this.startTimer();
+
+    const res = await this.runMockScript(["init", area]);
+    if (!this.mockInterview || this.mockInterview.requestToken !== token) return;
+
+    this.stopTimer();
+    this.headerSpinnerEl.style.display = "none";
+    this.actionEl.style.display = "none";
+
+    if (res.status !== 0) {
+      this.addResultMessage({
+        status: "error",
+        command: "mock-interview",
+        message: firstOutputLine(res.stderr || res.stdout) || "NotebookLM mock init failed",
+      });
+      this.mockInterview = null;
+      this.cleanupAfterSession();
+      return;
+    }
+
+    const parsed = parseJsonObject(res.stdout);
+    const conversationId = typeof parsed?.conversation_id === "string" ? parsed.conversation_id : "";
+    const question = typeof parsed?.question === "string" ? parsed.question.trim() : "";
+    if (!conversationId || !question) {
+      this.addResultMessage({
+        status: "error",
+        command: "mock-interview",
+        message: "NotebookLM не вернул conversation_id или первый вопрос.",
+      });
+      this.mockInterview = null;
+      this.cleanupAfterSession();
+      return;
+    }
+
+    this.mockInterview.conversationId = conversationId;
+    this.headerStatusEl.setText("ждёт ответ");
+    this.renderMockQuestion(question);
+  }
+
+  private async continueLocalMockInterview(answer: string) {
+    const state = this.mockInterview;
+    if (!state) return;
+
+    if (isStopAnswer(answer)) {
+      this.addResultMessage({
+        status: "ok",
+        command: "mock-interview",
+        message: `Mock interview по area=${state.area} завершён.`,
+      });
+      this.mockInterview = null;
+      this.cleanupAfterSession();
+      return;
+    }
+
+    if (!state.conversationId) {
+      this.addResultMessage({ status: "error", command: "mock-interview", message: "Нет conversation_id для продолжения mock." });
+      this.mockInterview = null;
+      this.cleanupAfterSession();
+      return;
+    }
+
+    const token = ++this.mockRequestSeq;
+    state.requestToken = token;
+    this.startedAt = Date.now();
+    this.startTimer();
+    this.headerSpinnerEl.style.display = "";
+    this.headerStopBtn.style.display = "";
+    this.headerStatusEl.setText("NLM отвечает");
+    this.actionEl.style.display = "";
+    this.actionTextEl.setText("Продолжаю тот же NLM conversation…");
+    this.inputEl.disabled = true;
+    this.inputEl.setAttr("placeholder", "Ждём NotebookLM…");
+
+    const res = await this.runMockScript(["continue", state.area, state.conversationId, answer]);
+    if (!this.mockInterview || this.mockInterview.requestToken !== token) return;
+
+    this.stopTimer();
+    this.headerSpinnerEl.style.display = "none";
+    this.actionEl.style.display = "none";
+
+    if (res.status !== 0) {
+      this.addResultMessage({
+        status: "error",
+        command: "mock-interview",
+        message: firstOutputLine(res.stderr || res.stdout) || "NotebookLM mock continue failed",
+      });
+      this.mockInterview = null;
+      this.cleanupAfterSession();
+      return;
+    }
+
+    const parsed = parseJsonObject(res.stdout);
+    const nextConversationId = typeof parsed?.conversation_id === "string" ? parsed.conversation_id : "";
+    const response = typeof parsed?.response === "string" ? parsed.response.trim() : "";
+    if (nextConversationId) this.mockInterview.conversationId = nextConversationId;
+    if (!response) {
+      this.addResultMessage({ status: "error", command: "mock-interview", message: "NotebookLM вернул пустой ответ." });
+      this.mockInterview = null;
+      this.cleanupAfterSession();
+      return;
+    }
+
+    const parts = splitMockResponse(response);
+    if (parts.feedback) this.addAssistantMessage(parts.feedback, "nlm");
+    this.renderMockQuestion(parts.nextQuestion || response);
+  }
+
+  private runMockScript(args: string[]): Promise<{ status: number; stdout: string; stderr: string }> {
+    const repoRoot = this.plugin.repoRoot;
+    if (!repoRoot) return Promise.resolve({ status: 1, stdout: "", stderr: "repo root is not configured" });
+    const script = path.join(repoRoot, "bin", "nlm-mock-interview.sh");
+    return new Promise((resolve) => {
+      const child = spawn(script, args, {
+        cwd: repoRoot,
+        env: this.plugin.guideProcessEnv(),
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      this.mockProcess = child;
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (chunk) => { stdout += chunk.toString("utf8"); });
+      child.stderr.on("data", (chunk) => { stderr += chunk.toString("utf8"); });
+      child.on("error", (err) => {
+        if (this.mockProcess === child) this.mockProcess = null;
+        resolve({ status: 1, stdout, stderr: err.message });
+      });
+      child.on("close", (code) => {
+        if (this.mockProcess === child) this.mockProcess = null;
+        resolve({ status: code ?? 0, stdout, stderr });
+      });
+    });
+  }
+
+  private stopMockProcess() {
+    const proc = this.mockProcess;
+    this.mockProcess = null;
+    if (!proc || proc.killed) return;
+    try { proc.kill("SIGTERM"); } catch {}
+    window.setTimeout(() => {
+      if (!proc.killed) {
+        try { proc.kill("SIGKILL"); } catch {}
+      }
+    }, 1500);
+  }
+
   // ---------------------------------------------------------------------------
   // Сообщения
   // ---------------------------------------------------------------------------
@@ -1064,6 +1266,26 @@ export class GuideView extends ItemView {
     el.createDiv({ cls: "guide-msg-header", text: "ты" });
     el.createDiv({ cls: "guide-msg-body", text });
     this.scrollToBottom();
+  }
+
+  private addAssistantMessage(text: string, header = "guide") {
+    const el = this.messagesEl.createDiv({ cls: "guide-msg guide-msg-assistant" });
+    el.createDiv({ cls: "guide-msg-header", text: header });
+    el.createDiv({ cls: "guide-msg-body", text });
+    this.scrollToBottom();
+  }
+
+  private renderMockQuestion(question: string) {
+    this.pendingQuestion = { message: question };
+    this.addAssistantMessage(question, "nlm спрашивает");
+    this.headerStatusEl.setText("ждёт ответ");
+    this.setAction("message-circle-question", "Ждёт твой ответ");
+    this.inputAreaEl.removeClass("disabled");
+    this.inputEl.disabled = false;
+    this.inputEl.value = "";
+    this.inputEl.setAttr("placeholder", "Напиши ответ или «стоп»…");
+    this.inputEl.focus();
+    this.setCommandButtonsDisabled(true);
   }
 
   private addResultMessage(r: GuideResult) {
@@ -1122,7 +1344,42 @@ export class GuideView extends ItemView {
   private setCommandButtonsDisabled(disabled: boolean) {
     for (const btn of this.commandButtons) {
       btn.disabled = disabled;
+      btn.toggleAttribute("disabled", disabled);
+      btn.setAttribute("aria-disabled", disabled ? "true" : "false");
     }
+  }
+
+  private beginControlsResize(e: PointerEvent) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    this.resizeHandleEl.setPointerCapture?.(e.pointerId);
+    const startY = e.clientY;
+    const startHeight = this.controlsPanelEl.getBoundingClientRect().height;
+    const rootHeight = this.containerEl.getBoundingClientRect().height || window.innerHeight;
+    const minHeight = 56;
+    const maxHeight = Math.max(minHeight, Math.floor(rootHeight * 0.65));
+
+    const onMove = (move: PointerEvent) => {
+      const next = clamp(startHeight + move.clientY - startY, minHeight, maxHeight);
+      this.controlsPanelEl.style.height = `${next}px`;
+      this.controlsPanelEl.style.flexBasis = `${next}px`;
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      document.body.classList.remove("guide-resizing");
+    };
+
+    document.body.classList.add("guide-resizing");
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
+
+  private resetControlsResize() {
+    this.controlsPanelEl.style.height = "";
+    this.controlsPanelEl.style.flexBasis = "";
   }
 
   // ---------------------------------------------------------------------------
@@ -1175,8 +1432,50 @@ function isSkip(value: string): boolean {
   return ["skip", "пропустить", "-", "нет", "none"].includes(value.trim().toLowerCase());
 }
 
+function isStopAnswer(value: string): boolean {
+  return ["stop", "стоп", "достаточно", "закончить", "хватит", "finish", "end"].includes(value.trim().toLowerCase());
+}
+
 function isTopicPath(path?: string): boolean {
   return Boolean(path?.includes("10_темы/") || path?.includes("10_topics/"));
+}
+
+function parseJsonObject(text: string): Record<string, unknown> | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : null;
+  } catch {}
+
+  const braceStart = trimmed.indexOf("{");
+  const braceEnd = trimmed.lastIndexOf("}");
+  if (braceStart >= 0 && braceEnd > braceStart) {
+    try {
+      const parsed = JSON.parse(trimmed.slice(braceStart, braceEnd + 1));
+      return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : null;
+    } catch {}
+  }
+  return null;
+}
+
+function splitMockResponse(response: string): { feedback: string; nextQuestion: string } {
+  const marker = response.match(/(?:^|\n)\s*СЛЕДУЮЩИЙ\s+ВОПРОС\s*:\s*/i);
+  if (!marker || marker.index === undefined) return { feedback: response.trim(), nextQuestion: "" };
+  const markerStart = marker.index;
+  const questionStart = markerStart + marker[0].length;
+  return {
+    feedback: response.slice(0, markerStart).trim(),
+    nextQuestion: response.slice(questionStart).trim(),
+  };
+}
+
+function firstOutputLine(text: string): string {
+  return text.split("\n").map((line) => line.trim()).find(Boolean) || "";
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
 
 function isLocalNlmArtifactCommand(id: string): boolean {
@@ -1203,55 +1502,6 @@ function codexSandboxForPrompt(prompt: string): "workspace-write" | "danger-full
     return "danger-full-access";
   }
   return "workspace-write";
-}
-
-function findReadyNlmJob(repoRoot: string): NlmJobCandidate | null {
-  const jobsDir = path.join(repoRoot, "vault", "70_jobs");
-  if (!fs.existsSync(jobsDir)) return null;
-
-  let names: string[];
-  try {
-    names = fs.readdirSync(jobsDir).filter((name) => name.endsWith(".md")).sort();
-  } catch {
-    return null;
-  }
-
-  for (const name of names) {
-    const absolutePath = path.join(jobsDir, name);
-    const fields = readFrontmatterFields(absolutePath);
-    if (fields.status !== "ready") continue;
-    if (fields.finalized === "true") continue;
-    return {
-      relativePath: path.join("vault", "70_jobs", name),
-    };
-  }
-
-  return null;
-}
-
-function readFrontmatterFields(file: string): Record<string, string> {
-  try {
-    const text = fs.readFileSync(file, "utf8");
-    const match = text.match(/^---\n([\s\S]*?)\n---\n/);
-    if (!match) return {};
-    const fields: Record<string, string> = {};
-    for (const line of match[1].split("\n")) {
-      const m = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-      if (!m) continue;
-      fields[m[1]] = stripYamlScalar(m[2]);
-    }
-    return fields;
-  } catch {
-    return {};
-  }
-}
-
-function stripYamlScalar(value: string): string {
-  const trimmed = value.trim();
-  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
-    return trimmed.slice(1, -1);
-  }
-  return trimmed;
 }
 
 function toolIcon(name: string): string {

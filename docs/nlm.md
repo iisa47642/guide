@@ -68,9 +68,8 @@ stateDiagram-v2
     pending --> running: notebooklm generate стартанул
     running --> ready: файл скачан, frontmatter обновлён
     running --> failed: NLM error / timeout / network
-    ready --> finalized: агентный nlm-finalize прогнал
+    ready --> [*]
     failed --> [*]
-    finalized --> [*]
 ```
 
 Каждый переход — это конкретный write в `vault/70_jobs/<имя>.md` и/или `vault/10_темы/<тема>.md`.
@@ -92,7 +91,6 @@ media_path: vault/_медиа/слайды/Что такое брокер соо
 artifact_title: "Брокер сообщений: тезисы"
 log: /Users/.../slide-deck-Что такое брокер сообщений.log
 worker_pid: 69049
-finalized: false
 ---
 
 # NLM job: slide-deck / Что такое брокер сообщений
@@ -104,7 +102,7 @@ finalized: false
 <что ушло, что вернулось, в т.ч. ошибка если есть>
 ```
 
-Финализированный job (`finalized: true`) больше не трогается. Worker-логи пишутся в `vault/.nlm-logs/<artifact>-<тема>.log` и не комитятся (в gitignore).
+Завершённый job (`status: ready`) больше не трогается. Worker-логи пишутся в `vault/.nlm-logs/<artifact>-<тема>.log` и не комитятся (в gitignore).
 
 ## End-to-end flow
 
@@ -140,20 +138,16 @@ sequenceDiagram
     W->>NLM: download audio
     W->>V: mp3 в _медиа/аудио/
     W->>V: тема: nlm_audio_status: ready + секция ## Аудио (NLM)
-    W->>V: 70_jobs job: status ready, finalized false
-    Note over View: интервальный nlm-recover.sh видит ready+unfinalized
-    View->>Agent: /nlm-finalize <job>
-    Agent->>V: улучшает секцию темы (ключевые тезисы из аудио)
-    Agent->>V: job: finalized true
-    Agent-->>View: финальная карточка
-    View-->>U: уведомление о готовности
+    W->>V: 70_jobs job: status ready
+    Note over View: интервальный nlm-recover.sh синхронизирует фронтматтер
+    View-->>U: embed появляется в заметке темы
 ```
 
 ## Recover как идемпотентный sync
 
 `bin/nlm-recover.sh` — это safety net. Запускается:
 - Плагином автоматически на старте и раз в минуту.
-- Вручную: `bin/nlm-recover.sh "<тема>"` или из Cmd+P: `Guide: Recover NLM media`.
+- Вручную: `bin/nlm-recover.sh "<тема>"` из терминала (кнопки в плагине нет).
 
 Что делает:
 1. Сканирует темы (или одну, если передана).
@@ -164,18 +158,6 @@ sequenceDiagram
 6. Если job существует и файл скачан — выставляет job.status=ready.
 
 Recover **не** делает: не скачивает файлы (это работа worker'а), не зовёт NLM API, не финализирует. Только сверка vault'а с фактическими файлами.
-
-## Финализация
-
-`/nlm-finalize` — короткая агентная задача, которую плагин запускает автоматически при появлении ready+unfinalized job. Что она делает:
-
-1. Читает job-frontmatter, заметку темы, путь к артефакту.
-2. (Опционально) Запрашивает контент артефакта — например, для аудио это может быть текстовая транскрипция через NLM.
-3. Аккуратно улучшает NLM-секцию заметки темы: добавляет 3-5 ключевых тезисов, важные edge-cases из артефакта.
-4. Обновляет frontmatter темы (например, проставляет `_listened: false`).
-5. Помечает job `finalized: true`.
-
-Это последний шаг: после него job больше никто не трогает.
 
 ## Обработка ошибок
 

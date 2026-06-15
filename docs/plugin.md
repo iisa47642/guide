@@ -39,7 +39,7 @@ flowchart TB
 - **Регистрация команд.** Все из `GUIDE_COMMANDS` (см. `commands.ts`) добавляются в Cmd+P.
 - **Status bar** с индикатором `Guide: <provider>` / `not configured`.
 - **Settings tab** `GuideSettingTab` — выбор provider, моделей, NotebookLM-секция (auth check, refresh кэша notebook'ов, маппинг area → notebook, глобальные стилевые дефолты для подкастов/видео/слайдов).
-- **NLM-maintenance loop.** На старте (`onLayoutReady`) и раз в 60 секунд (`registerInterval`) вызывает `bin/nlm-recover.sh`. Если recover находит готовый unfinalized job — открывает Guide-панель и запускает `view.maybeFinalizeReadyNlmJob`.
+- **NLM-maintenance loop.** На старте (`onLayoutReady`) и раз в 60 секунд (`registerInterval`) вызывает `bin/nlm-recover.sh` для синхронизации mp3/mp4/pdf/png в `_медиа/` с фронтматтером заметок тем.
 - **`guideProcessEnv()`** — окружение для child-процессов: расширенный PATH (homebrew + `.local/bin`), `NOTEBOOKLM_BIN`, `CLAUDE_BIN`, `CODEX_BIN`, `GUIDE_PROVIDER`, `SOURCE_RANK_MODEL`.
 
 ### `view.ts` — sidebar
@@ -51,7 +51,6 @@ flowchart TB
 - Поле ввода для последующих вопросов от агента (`interactive`-режим).
 - Local forms для команд, которые требуют структурированного ввода (add-area, learn, atomic, decompose, find, log, mock-interview) — вместо одного промпта плагин ведёт пошаговый wizard.
 - Кнопки опций в `pendingQuestion`-режиме (агент задал вопрос с вариантами).
-- Финализация NLM-job: при появлении ready+unfinalized job — автоматически открывает view и запускает `/nlm-finalize`.
 
 ### `commands.ts` — каталог команд
 Массив `GUIDE_COMMANDS: GuideCommand[]`. Каждая команда:
@@ -158,7 +157,7 @@ flowchart LR
 
 ## Maintenance: NLM recover loop
 
-Каждую минуту плагин запускает `bin/nlm-recover.sh` синхронно. Это не мешает UI, потому что recover быстрый (читает frontmatter и сверяет с файлами в `_медиа/`). Если recover находит готовый unfinalized job — плагин активирует view и запускает `/nlm-finalize`. Этот цикл переживает закрытие Obsidian: NLM-генерация всё равно завершится на стороне сервиса, файлы скачаются при следующем активном `nlm-recover` (или скрипт можно дёрнуть руками).
+Каждую минуту плагин запускает `bin/nlm-recover.sh` синхронно. Это не мешает UI, потому что recover быстрый (читает frontmatter и сверяет с файлами в `_медиа/`). Этот цикл переживает закрытие Obsidian: если в момент завершения генерации NLM плагин был закрыт, файл будет найден и связан с темой при следующем запуске.
 
 ## Что плагин НЕ делает
 

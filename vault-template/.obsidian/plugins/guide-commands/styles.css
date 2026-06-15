@@ -5,11 +5,62 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
   font-size: var(--font-ui-small);
   color: var(--text-normal);
   background:
     radial-gradient(circle at top left, var(--background-modifier-hover), transparent 32%),
     var(--background-primary);
+}
+
+.guide-view .guide-controls-panel {
+  flex: 0 0 auto;
+  min-height: 56px;
+  max-height: 65%;
+  overflow-y: auto;
+  background: var(--background-secondary);
+}
+
+.guide-view .guide-panel-resizer {
+  flex: 0 0 20px;
+  cursor: row-resize;
+  position: relative;
+  background: var(--background-primary);
+  border-top: 1px solid var(--background-modifier-border);
+  border-bottom: 1px solid var(--background-modifier-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.guide-view .guide-panel-resizer-grip {
+  width: 58px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.guide-view .guide-panel-resizer-grip svg {
+  width: 16px;
+  height: 16px;
+}
+
+.guide-view .guide-panel-resizer:hover .guide-panel-resizer-grip,
+.guide-resizing .guide-view .guide-panel-resizer-grip {
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.guide-resizing {
+  cursor: row-resize;
+  user-select: none;
 }
 
 /* --- Шапка с состоянием --- */
@@ -92,6 +143,7 @@
 /* --- История сообщений --- */
 .guide-view .guide-messages {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 16px 14px;
   display: flex;
@@ -227,9 +279,9 @@
 
 .guide-view .guide-input {
   width: 100%;
-  resize: none;
+  resize: vertical;
   min-height: 32px;
-  max-height: 100px;
+  max-height: 45vh;
   padding: 8px 10px;
   font-size: 13px;
   border: 1px solid var(--background-modifier-border);
@@ -290,31 +342,64 @@
   background: var(--background-secondary);
 }
 .guide-view .guide-cmd-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: border-color 120ms ease;
+}
+.guide-view .guide-cmd-group[open] {
+  border-color: var(--background-modifier-border-hover, var(--background-modifier-border));
 }
 .guide-view .guide-cmd-group-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
-  padding: 4px 2px 0;
+  padding: 8px 10px;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  outline: none;
+  transition: background 120ms ease;
+}
+.guide-view .guide-cmd-group-head::-webkit-details-marker {
+  display: none;
+}
+.guide-view .guide-cmd-group-head:hover {
+  background: var(--background-modifier-hover);
+}
+.guide-view .guide-cmd-group-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: transform 160ms ease;
+}
+.guide-view .guide-cmd-group-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+.guide-view .guide-cmd-group[open] .guide-cmd-group-chevron {
+  transform: rotate(90deg);
 }
 .guide-view .guide-cmd-group-title {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
+  font-size: 12px;
   font-weight: 600;
+  color: var(--text-normal);
+  letter-spacing: 0.02em;
 }
 .guide-view .guide-cmd-group-hint {
   font-size: 11px;
   color: var(--text-faint);
+  margin-left: auto;
 }
 .guide-view .guide-cmd-group-body {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
   gap: 6px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
 }
 
 .guide-view .guide-cmd-btn.guide-cmd-btn-primary {
